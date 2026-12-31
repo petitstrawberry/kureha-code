@@ -465,9 +465,7 @@ impl Renderer {
         self.layout
             .runs
             .iter()
-            .find(|run| {
-                run.rect.contains(Point::new(x, y)) && run.style.link.is_some()
-            })
+            .find(|run| run.rect.contains(Point::new(x, y)) && run.style.link.is_some())
             .and_then(|r| r.style.link.clone())
     }
 }

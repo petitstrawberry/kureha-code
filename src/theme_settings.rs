@@ -73,9 +73,8 @@ impl Watcher {
                             })
                         })();
                         previous = Some(result);
-                        if !send(
-                            loaded.unwrap_or_else(|e| Update::Error(format!("Settings: {e}"))),
-                        ) {
+                        if !send(loaded.unwrap_or_else(|e| Update::Error(format!("Settings: {e}"))))
+                        {
                             break;
                         }
                     }

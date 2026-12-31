@@ -997,3 +997,24 @@ text retains its existing behavior.
 - Failed clipboard writes and caret movement during a pending cut preserve text.
 - Clipboard tests use an in-memory provider; native OS clipboard behavior was not
   revalidated interactively.
+
+## ScarletUI 3fc5c6f and its standard controls — 2026-12-31
+
+Themes now reach ScarletUI as a palette on the window, so menus, alerts,
+tooltips, toggles, steppers and focus rings use the theme's own colors. Closing a
+changed file and discarding Git changes ask with an alert. Lists follow the arrow
+keys, tabs and explorer entries have context menus, icon buttons have tooltips,
+files and folders can be dropped on the window, and the window keeps its frame.
+
+ScarletUI no longer calls an idle handler every 16 ms. Workers wake the
+application when they finish; a timer that slows down to 500 ms covers hover
+delays, debounced requests and files changed on disk.
+
+- Themes are checked for readable menus and alert buttons in every preset.
+- A mounted test answers the alert with Escape, Tab and Enter for two documents.
+- The Linux build was run on Xvfb with a software renderer: tooltip, arrow keys in
+  the explorer, typing, Cancel and Discard, closing, and restoring the frame.
+- `cargoHash` was computed with the pinned nixpkgs' own vendoring tool, which
+  also reproduced the hash recorded for an earlier lock file. The Nix package
+  itself, macOS and Scarlet were not built.
+- `KUREHA_PREVIEW_SCENE=close` renders a single scene of `workbench_preview`.

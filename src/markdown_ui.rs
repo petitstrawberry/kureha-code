@@ -721,14 +721,8 @@ impl App {
             || link.starts_with("http://")
             || link.starts_with("mailto:")
         {
-            #[cfg(target_os = "macos")]
-            let result = std::process::Command::new("open").arg(link).spawn();
-            #[cfg(target_os = "windows")]
-            let result = std::process::Command::new("explorer.exe").arg(link).spawn();
-            #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
-            let result = std::process::Command::new("xdg-open").arg(link).spawn();
-            if let Err(error) = result {
-                self.status.set(format!("Could not open link: {error}"));
+            if !scarlet_ui::open_url(link) {
+                self.status.set("Could not open link".into());
             }
             return;
         }
@@ -1510,7 +1504,11 @@ mod tests {
                     pipeline.handle_event(&Event::Mouse(scarlet_ui::event::MouseEvent::Wheel {
                         delta_x: 0.0,
                         delta_y: -80.0,
-                        x: if mode == "preview-scroll" { 1000.0 } else { 500.0 },
+                        x: if mode == "preview-scroll" {
+                            1000.0
+                        } else {
+                            500.0
+                        },
                         y: 350.0,
                         phase: scarlet_ui::event::WheelPhase::Moved,
                         source: scarlet_ui::event::ScrollSource::Trackpad,

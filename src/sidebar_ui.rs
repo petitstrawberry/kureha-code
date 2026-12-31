@@ -1,6 +1,7 @@
 //! The sidebar: a switcher of views (explorer, search, Git, extensions) and
 //! the Extensions view, which lists installed extensions with what they
 //! contribute and turns each on or off.
+use super::controls::{icon_button, platform_keys};
 use super::ui::ViewCollection;
 use super::*;
 use kureha_code::extensions::{self, Extension};
@@ -176,28 +177,40 @@ impl App {
         let searching = self.project.is_open();
         let current = self.sidebar.get();
 
-        // (icon, shown, action); the pinned icon set has no branch symbol.
+        // (icon, name, keys, shown, action); the pinned icon set has no branch symbol.
         type Show = Box<dyn Fn(&App)>;
 
-        let items: [(Icon, bool, Show); 4] = [
+        let items: [(Icon, &str, &str, bool, Show); 4] = [
             (
                 Icon::Folder,
+                "Explorer",
+                "",
                 !searching && current == Sidebar::Explorer,
                 Box::new(App::show_explorer),
             ),
-            (Icon::Search, searching, Box::new(App::show_project_search)),
+            (
+                Icon::Search,
+                "Search in Files",
+                "Ctrl+Shift+F",
+                searching,
+                Box::new(App::show_project_search),
+            ),
             (
                 Icon::Share,
+                "Source Control",
+                "",
                 !searching && current == Sidebar::Git,
                 Box::new(App::show_git),
             ),
             (
                 Icon::Package,
+                "Extensions",
+                "",
                 !searching && current == Sidebar::Extensions,
                 Box::new(App::show_extensions),
             ),
         ];
-        let buttons = items.into_iter().map(|(icon, shown, action)| {
+        let buttons = items.into_iter().map(|(icon, name, keys, shown, action)| {
             let app = self.clone();
             Button::icon_only(icon)
                 .header_style()
@@ -213,6 +226,13 @@ impl App {
                 })
                 .padding(6.0)
                 .on_click(move || action(&app))
+                .accessibility_label(name)
+                .accessibility_selected(shown)
+                .help(if keys.is_empty() {
+                    name.to_string()
+                } else {
+                    format!("{name} ({})", platform_keys(keys))
+                })
         });
         hstack! {
             HStack::new(ViewCollection(buttons.collect())).spacing(4.0),
@@ -262,9 +282,7 @@ impl App {
         let header = hstack! {
             Text::new("Extensions").font_size(13.0).color(colors.foreground),
             Spacer::new(),
-            Button::icon_only(Icon::Refresh).header_style().text_color(colors.foreground)
-                .background_color(Color::TRANSPARENT).padding(5.0)
-                .on_click(move || refresh.refresh_extension_rows()),
+            icon_button(Icon::Refresh, "Refresh", "", true, move || refresh.refresh_extension_rows()),
         }
         .spacing(2.0);
         let row_colors = colors;
@@ -315,10 +333,9 @@ impl App {
             .alignment(Alignment::Leading)
             .spacing(2.0),
             Spacer::new(),
-            Button::new(if row.enabled { "Disable" } else { "Enable" }).header_style()
-                .font_size(11.0).padding(4.0).text_color(colors.foreground)
-                .background_color(Color::TRANSPARENT)
-                .on_click(move || toggle.toggle_extension(&id)),
+            Toggle::new(Binding::constant(row.enabled))
+                .on_change(move |_| toggle.toggle_extension(&id))
+                .accessibility_label(format!("Enable {}", row.name)),
         }
         .spacing(6.0)
         .padding_insets(EdgeInsets::new(2.0, 6.0, 0.0, 6.0))

@@ -721,11 +721,7 @@ impl ElementRenderObject for RegionRenderer {
                 ..
             }) = event
             {
-                if *x >= 0.0
-                    && *x < self.size.width - 28.0
-                    && *y >= 0.0
-                    && *y < self.size.height
-                {
+                if *x >= 0.0 && *x < self.size.width - 28.0 && *y >= 0.0 && *y < self.size.height {
                     let mut model = self.state.0.lock().unwrap();
                     if let Some(start) = model.press.take() {
                         model.gesture = Some(Gesture {
@@ -751,11 +747,7 @@ impl ElementRenderObject for RegionRenderer {
             ..
         }) = event
         {
-            if *x >= 0.0
-                && *x < self.size.width - 28.0
-                && *y >= 0.0
-                && *y < self.size.height
-            {
+            if *x >= 0.0 && *x < self.size.width - 28.0 && *y >= 0.0 && *y < self.size.height {
                 let mut model = self.state.0.lock().unwrap();
                 if let Some(start) = model.press.take() {
                     model.gesture = Some(Gesture {
@@ -1112,10 +1104,7 @@ mod tests {
                 y: from.origin.y + 15.0,
                 click_count: 1,
             }));
-            pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-                x: to.x,
-                y: to.y,
-            }));
+            pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: to.x, y: to.y }));
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
                 x: to.x,
