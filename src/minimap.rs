@@ -1049,7 +1049,10 @@ mod tests {
             Phase::Target,
         );
         render.handle_event(
-            &Event::Mouse(MouseEvent::Moved { x: -200.0, y: 2000.0 }),
+            &Event::Mouse(MouseEvent::Moved {
+                x: -200.0,
+                y: 2000.0,
+            }),
             Phase::Target,
         );
         assert_eq!(
@@ -1057,7 +1060,10 @@ mod tests {
             minimap.content_height() - minimap.viewport(300.0)
         );
         render.handle_event(
-            &Event::Mouse(MouseEvent::Moved { x: 300.0, y: -2000.0 }),
+            &Event::Mouse(MouseEvent::Moved {
+                x: 300.0,
+                y: -2000.0,
+            }),
             Phase::Target,
         );
         assert_eq!(state.get().y, 0.0);
@@ -1430,8 +1436,14 @@ mod tests {
                 .unwrap()
                 .update(&window());
             pipeline.render();
-            pipeline.handle_event(&Event::Mouse(MouseEvent::Exited { x: -50.0, y: grab_y }));
-            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: -50.0, y: moved_y })));
+            pipeline.handle_event(&Event::Mouse(MouseEvent::Exited {
+                x: -50.0,
+                y: grab_y,
+            }));
+            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
+                x: -50.0,
+                y: moved_y
+            })));
             assert!((state.get().y - expected).abs() < 1.0);
             assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: -50.0, y: 500.0 })));
             assert_eq!(
@@ -1441,7 +1453,10 @@ mod tests {
                     y: lines as f32 * 20.0 - 200.0
                 }
             );
-            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 150.0, y: -200.0 })));
+            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
+                x: 150.0,
+                y: -200.0
+            })));
             assert_eq!(state.get().y, 0.0);
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
                 button: MouseButton::Left,

@@ -944,6 +944,119 @@ fn close_cancel_and_window_cancel_preserve_dirty_tabs_including_discard_decision
 }
 
 #[test]
+fn closing_asks_with_an_alert_for_each_dirty_document() {
+    use scarlet_ui::{event::KeyModifiers, pipeline::RenderingPipeline};
+    let app = test_app("", None, false);
+    let dirty = |id| {
+        app.edit(
+            id,
+            &EditDelta {
+                replaced_range: 0..0,
+                inserted: "text".into(),
+            },
+        )
+    };
+    dirty(app.document_id());
+    app.new_document();
+    dirty(app.document_id());
+    let mut pipeline = RenderingPipeline::new();
+    pipeline.set_root(
+        Window::new("Close", app.content())
+            .decorated(false)
+            .size(Size::new(900.0, 600.0))
+            .create_element(),
+    );
+    pipeline.layout_initial();
+    let mut keys = |keycodes: &[KeyCode]| {
+        for keycode in keycodes {
+            pipeline.render();
+            pipeline.advance_animations(std::time::Duration::from_secs(1));
+            pipeline.render();
+            let modifiers = KeyModifiers::empty();
+            for event in [
+                KeyEvent::Pressed {
+                    keycode: *keycode,
+                    modifiers,
+                },
+                KeyEvent::Released {
+                    keycode: *keycode,
+                    modifiers,
+                },
+            ] {
+                pipeline.handle_event(&Event::Keyboard(event));
+            }
+        }
+    };
+    let closing = || app.runtime.lock().unwrap().close.is_some();
+    app.request_close(None);
+    assert!(closing() && app.confirming.get().is_some());
+    keys(&[KeyCode::Escape]);
+    assert!(!closing() && app.confirming.get().is_none(), "cancelled");
+    // Save, Discard, Cancel: two steps of Tab reach Discard. It asks about
+    // the next document at once.
+    app.request_close(None);
+    keys(&[KeyCode::Tab, KeyCode::Tab, KeyCode::Enter]);
+    assert!(closing() && app.confirming.get().is_some(), "asks again");
+    assert_eq!(
+        app.runtime
+            .lock()
+            .unwrap()
+            .close
+            .as_ref()
+            .unwrap()
+            .discarded
+            .len(),
+        1
+    );
+    // Without a window there is no dialog to choose a name in, so saving
+    // cannot start and the closing ends instead of waiting forever.
+    keys(&[KeyCode::Enter]);
+    assert!(!closing() && app.confirming.get().is_none());
+    assert_eq!(app.runtime.lock().unwrap().workspace.documents.len(), 2);
+}
+
+#[test]
+fn a_save_that_fails_ends_the_closing_with_the_reason() {
+    let app = test_app("", None, false);
+    let id = app.document_id();
+    app.edit(
+        id,
+        &EditDelta {
+            replaced_range: 0..0,
+            inserted: "text".into(),
+        },
+    );
+    app.request_close(Some(id));
+    app.complete_file(
+        FileOperation::Save { id, revision: 0 },
+        Err("Disk full".into()),
+    );
+    let rt = app.runtime.lock().unwrap();
+    assert!(rt.close.is_none() && rt.workspace.get(id).is_some());
+    assert_eq!(app.status.get(), "Disk full");
+}
+
+#[test]
+fn dropped_files_open_one_after_the_other() {
+    let dir = std::env::temp_dir().join(format!("kureha-drop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let files: Vec<_> = ["one.txt", "two.txt"].map(|name| dir.join(name)).into();
+    for file in &files {
+        std::fs::write(file, "text").unwrap();
+    }
+    let app = App::new();
+    app.open_dropped(files);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.runtime.lock().unwrap().workspace.documents.len() < 2 {
+        assert!(std::time::Instant::now() < deadline, "the files open");
+        app.poll();
+        app.poll_dropped();
+        thread::sleep(std::time::Duration::from_millis(5));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn discard_closes_only_target_and_save_completion_updates_original_tab() {
     let app = test_app("", None, false);
     let first = app.document_id();
@@ -1345,11 +1458,17 @@ fn explorer_keeps_scroll_and_user_width_when_workbench_updates() {
         y: 350.0,
         click_count: 1,
     }));
-    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: x + 25.0, y: 350.0 }));
+    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
+        x: x + 25.0,
+        y: 350.0,
+    }));
     pipeline.render();
     let before_blur = state(&pipeline);
     pipeline.handle_event(&Event::Focus(scarlet_ui::event::FocusEvent::Lost));
-    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: x + 100.0, y: 350.0 }));
+    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
+        x: x + 100.0,
+        y: 350.0,
+    }));
     pipeline.render();
     assert_eq!(
         state(&pipeline),

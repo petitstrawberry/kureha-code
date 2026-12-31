@@ -4,6 +4,7 @@ mod editor_events;
 #[path = "indent.rs"]
 mod indent;
 
+use super::controls::{icon_button, option_button, platform_keys};
 use super::*;
 use kureha_code::{file_icons, git::Change, syntax};
 use scarlet_ui::views::containers::ViewTuple;
@@ -97,31 +98,62 @@ impl<V: View + Clone> View for ListRow<V> {
     }
 }
 
-fn build_list_row<V: View + Clone>(row: &ListRow<V>) -> Box<dyn View> {
-    // Use the theme's UI selection colors independently of syntax accents.
-    let background = if row.selected {
-        row.colors.highlight()
-    } else if row.enabled && row.input.focused.get() {
-        row.colors.current_line
-    } else {
-        Color::TRANSPARENT
-    };
-    let content = Surface::section(
-        row.content
-            .clone()
+/// A flat, full-width row of a `ListView` with `keyboard_selection`. The list
+/// has the focus and the keys; the row only answers clicks.
+pub(super) fn list_item<V: View + Clone>(
+    content: V,
+    selected: bool,
+    enabled: bool,
+    colors: kureha_code::theme::WorkbenchColors,
+    activate: impl Fn() + 'static,
+) -> impl View + Clone {
+    let activate: Rc<dyn Fn()> = Rc::new(activate);
+    row_surface(content, selected, enabled, false, colors).on_click(move || {
+        if enabled {
+            activate();
+        }
+    })
+}
+
+/// Selected rows use the theme's UI selection colors independently of syntax accents.
+fn row_surface<V: View + Clone>(
+    content: V,
+    selected: bool,
+    enabled: bool,
+    focused: bool,
+    colors: kureha_code::theme::WorkbenchColors,
+) -> impl View + Clone {
+    Surface::section(
+        content
             .background(Color::TRANSPARENT)
-            .hover_color(if row.selected {
-                row.colors.highlight()
-            } else if row.enabled {
-                row.colors.current_line
+            .hover_color(if selected {
+                colors.highlight()
+            } else if enabled {
+                colors.current_line
             } else {
                 Color::TRANSPARENT
             }),
     )
-    .fill(background)
+    .fill(if selected {
+        colors.highlight()
+    } else if enabled && focused {
+        colors.current_line
+    } else {
+        Color::TRANSPARENT
+    })
     .corner_radius(7.0)
     .clip_content(true)
-    .padding_insets(EdgeInsets::new(4.0, 0.0, 4.0, 0.0));
+    .padding_insets(EdgeInsets::new(4.0, 0.0, 4.0, 0.0))
+}
+
+fn build_list_row<V: View + Clone>(row: &ListRow<V>) -> Box<dyn View> {
+    let content = row_surface(
+        row.content.clone(),
+        row.selected,
+        row.enabled,
+        row.input.focused.get(),
+        row.colors,
+    );
     if !row.enabled {
         row.input.focused.set(false);
         row.input.pressed.set(false);
@@ -197,13 +229,14 @@ fn build_list_row<V: View + Clone>(row: &ListRow<V>) -> Box<dyn View> {
 mod row_tests {
     use super::*;
     use scarlet_ui::{
-        event::KeyModifiers, pipeline::RenderingPipeline, views::modifiers::OnEventRenderObject,
+        event::KeyModifiers, pipeline::RenderingPipeline, views::modifiers::OnClickRenderObject,
     };
 
     fn first_row(e: &dyn Element, origin: Point) -> Option<Rect> {
         let p = Point::new(origin.x + e.position().x, origin.y + e.position().y);
         if e.render_object()
-            .is_some_and(|r| r.as_any().is::<OnEventRenderObject>())
+            .is_some_and(|r| r.as_any().is::<OnClickRenderObject>())
+            && e.bounds().size.width > 100.0
         {
             return Some(Rect::new(p, e.bounds().size));
         }
@@ -296,24 +329,21 @@ mod row_tests {
                     .update(&window());
                 pipeline.layout_initial();
                 pipeline.render();
-                for keycode in [KeyCode::Enter, KeyCode::Space] {
-                    let expanded = app.tree_rows.get()[0].expanded;
+                // The click gave the list the focus, which a rebuild keeps.
+                let expanded = app.tree_rows.get()[0].expanded;
+                for keycode in [KeyCode::Down, KeyCode::Up, KeyCode::Enter] {
                     pipeline.handle_event(&Event::Keyboard(KeyEvent::Pressed {
                         keycode,
                         modifiers: KeyModifiers::empty(),
                     }));
-                    assert_eq!(app.tree_rows.get()[0].expanded, expanded);
-                    pipeline.handle_event(&Event::Keyboard(KeyEvent::Released {
-                        keycode,
-                        modifiers: KeyModifiers::empty(),
-                    }));
                     pipeline.render();
-                    assert_eq!(
-                        app.tree_rows.get()[0].expanded,
-                        !expanded,
-                        "row lost keyboard activation after rebuilding"
-                    );
                 }
+                assert_eq!(app.tree_selected.get(), Some(0));
+                assert_eq!(
+                    app.tree_rows.get()[0].expanded,
+                    !expanded,
+                    "row lost keyboard activation after rebuilding"
+                );
                 pipeline.teardown();
             }
         }
@@ -367,7 +397,7 @@ impl App {
         }
         .spacing(0.0)
         .frame(f32::INFINITY, f32::INFINITY)
-        .background(theme.workspace_background()), self.prompt_overlay(), self.navigation_overlay())).alignment(Alignment::TopLeading)
+        .background(theme.workspace_background()), self.prompt_overlay(), self.navigation_overlay(), self.alerts())).alignment(Alignment::TopLeading)
         .frame(f32::INFINITY,f32::INFINITY)
         .focusable(self.workbench_focus.clone())
         .on_event_capture(move |event| {
@@ -463,7 +493,14 @@ impl App {
             }
             true
         });
+        let dropped = self.clone();
         self.tab_region(content, tab_drag::RegionId::Root)
+            .drop_destination(move |files: DroppedFiles, _| {
+                let paths = files.files().iter().filter_map(|file| file.path());
+                dropped.open_dropped(paths.map(Path::to_path_buf).collect());
+            })
+            .palette(theme.palette())
+            .panel_style(theme.popup_style())
     }
 
     fn editor_area(&self) -> impl View + Clone + use<> {
@@ -567,26 +604,22 @@ impl App {
             let colors = theme.colors();
             let label_color = if chosen { colors.emphasis(colors.elevated) } else { colors.foreground };
             let content = hstack! {
-                Button::new(label).header_style().text_color(label_color).background_color(Color::TRANSPARENT).font_size(13.0).padding(7.0)
+                Button::new(label).header_style().text_color(label_color).font_size(13.0).padding(7.0)
                     .icon(icon.icon).icon_color(icon.color).icon_size(IconSize::Pixels(18)).icon_style(icon.style())
                     .on_click(move || {select.focus_group(group); select.activate(id);}).frame(width - 28.0, 32.0),
-                Button::new("×").header_style().text_color(colors.foreground).background_color(Color::TRANSPARENT).padding(4.0)
-                    .on_click(move || {close.focus_group(group); close.request_close(Some(id));}).frame(28.0, 32.0),
+                icon_button(Icon::X, "Close Tab", "Ctrl+W", true,
+                    move || {close.focus_group(group); close.request_close(Some(id));}).frame(28.0, 32.0),
             }.spacing(0.0).frame(width, 32.0);
             let surface = Surface::section(content)
                 .corner_radius(10.0).clip_content(true)
                 .fill(if chosen { colors.highlight() } else { Color::TRANSPARENT });
-            self.tab_region(surface, tab_drag::RegionId::Tab(group, id)).key(id)
+            self.tab_region(surface.context_menu(self.tab_menu(group, id)), tab_drag::RegionId::Tab(group, id)).key(id)
         }).collect::<Vec<_>>();
         let back = self.clone();
         let forward = self.clone();
         hstack! {
-            Button::icon_only(Icon::ArrowLeft).header_style()
-                .text_color(theme.colors().foreground).background_color(Color::TRANSPARENT)
-                .enabled(self.can_go_back()).on_click(move || back.go_back()).frame(28.0, 30.0),
-            Button::icon_only(Icon::ArrowRight).header_style()
-                .text_color(theme.colors().foreground).background_color(Color::TRANSPARENT)
-                .enabled(self.can_go_forward()).on_click(move || forward.go_forward()).frame(28.0, 30.0),
+            icon_button(Icon::ArrowLeft, "Go Back", "", self.can_go_back(), move || back.go_back()).frame(28.0, 30.0),
+            icon_button(Icon::ArrowRight, "Go Forward", "", self.can_go_forward(), move || forward.go_forward()).frame(28.0, 30.0),
             ScrollView::new(HStack::new(ViewCollection(tabs)).spacing(4.0))
                 .horizontal().content_size(left, 32.0)
                 .scroll_to_horizontal_range(selected_range.0, selected_range.1)
@@ -818,15 +851,13 @@ impl App {
         let empty_open = self.clone();
         let rows = self.clone();
         let has_root = self.runtime.lock().unwrap().explorer.root.is_some();
-        self.nav
-            .row_inputs
-            .retain("tree:", self.tree_rows.get().into_iter().map(|row| row.key));
+        let activate = self.clone();
         vstack! {
             hstack! {
                 Text::new("Explorer").font_size(13.0).color(theme.colors().foreground),
                 Spacer::new(),
-                Button::icon_only(Icon::FolderOpen).header_style().text_color(theme.colors().foreground).background_color(Color::TRANSPARENT).padding(6.0).on_click(move || open.show_folder()),
-                Button::icon_only(Icon::Refresh).header_style().text_color(theme.colors().foreground).background_color(Color::TRANSPARENT).padding(5.0).enabled(has_root).on_click(move || {
+                icon_button(Icon::FolderOpen, "Open Folder", "Ctrl+Shift+O", true, move || open.show_folder()),
+                icon_button(Icon::Refresh, "Refresh Explorer", "", has_root, move || {
                     let root = refresh.runtime.lock().unwrap().explorer.root.clone();
                     if let Some(root) = root { refresh.open_folder(root); }
                 }),
@@ -835,7 +866,7 @@ impl App {
                 ListView::new(self.tree_rows.clone(), self.tree_selected.clone(), 27.0, move |index, row: Row, selected| {
                     let app = rows.clone();
                     let enabled = row.path.is_some();
-                    let input = app.nav.row_inputs.get(format!("tree:{}", row.key));
+                    let menu = app.tree_menu(&row);
                     let icon = if row.directory { file_icons::folder(row.expanded) }
                         else { file_icons::for_path(row.path.as_deref()) };
                     let chosen = selected == Some(index);
@@ -851,7 +882,7 @@ impl App {
                         None => "",
                     };
                     // One flat row, so a long name shortens before the mark.
-                    list_row(hstack! {
+                    list_item(hstack! {
                         Spacer::new().frame(row.depth as f32 * 14.0 + 4.0, 1.0),
                         icon.view(),
                         Spacer::new().frame(6.0, 1.0),
@@ -859,23 +890,94 @@ impl App {
                         Spacer::new(),
                         Text::new(mark).font_size(11.0).color(change_color.unwrap_or(theme.colors().muted)).padding_insets(EdgeInsets::new(0.0, 0.0, 8.0, 0.0)),
                     }.spacing(0.0).frame(f32::INFINITY, 27.0)
-                        .clip(), input, chosen, enabled, theme.colors(),
-                        move || app.open_tree_row(row.clone(), index))
+                        .clip(), chosen, enabled, theme.colors(),
+                        move || app.open_tree_row(row.clone(), index)).context_menu(menu)
                 }).item_key(|row| row.key.clone().into())
+                  .keyboard_selection(true)
+                  .on_activate(move |index| if let Some(row) = activate.tree_rows.get().get(index) {
+                      activate.open_tree_row(row.clone(), index);
+                  })
                   .frame(f32::INFINITY, f32::INFINITY),
                 vstack! {
                     IconView::new(Icon::Folder).size(IconSize::Large).color(theme.colors().muted),
                     Text::new("No folder open").font_size(13.0).color(theme.colors().foreground),
                     Text::new("Explore your project files").font_size(11.0).color(theme.colors().muted),
                     Button::new("Open Folder").icon(Icon::Plus).icon_size(IconSize::Small)
-                        .font_size(13.0).padding(12.0)
-                        .text_color(theme.colors().foreground).material(theme.input_material())
+                        .font_size(13.0).padding(12.0).material(theme.input_material())
                         .on_click(move || empty_open.show_folder()),
                     Spacer::new(),
                 }.spacing(12.0).padding_insets(EdgeInsets::new(12.0, 28.0, 12.0, 12.0))
                     .frame(f32::INFINITY, f32::INFINITY)
             ),
         }.spacing(0.0).frame(f32::INFINITY, f32::INFINITY)
+    }
+
+    /// The commands for one tab.
+    fn tab_menu(&self, group: usize, id: TabId) -> scarlet_ui::views::Menu {
+        use scarlet_ui::views::{Menu, MenuItemContent};
+        let run = |action: fn(&App, TabId)| {
+            let app = self.clone();
+            move || {
+                app.focus_group(group);
+                action(&app, id);
+            }
+        };
+        Menu::new(vec![
+            MenuItemContent::new("Close Tab")
+                .shortcut(platform_keys("Ctrl+W"))
+                .callback(run(|app, id| app.request_close(Some(id)))),
+            MenuItemContent::separator(),
+            MenuItemContent::new("Split Right").callback(run(|app, id| {
+                app.activate(id);
+                app.split_editor(false);
+            })),
+            MenuItemContent::new("Split Down").callback(run(|app, id| {
+                app.activate(id);
+                app.split_editor(true);
+            })),
+        ])
+    }
+
+    /// The commands for one entry of the explorer.
+    fn tree_menu(&self, row: &Row) -> scarlet_ui::views::Menu {
+        use scarlet_ui::views::{Menu, MenuItemContent};
+        let path = row.path.clone().unwrap_or_default();
+        let known = row.path.is_some();
+        let relative = {
+            let rt = self.runtime.lock().unwrap();
+            rt.explorer
+                .root
+                .as_ref()
+                .and_then(|root| path.strip_prefix(root).ok())
+                .filter(|path| !path.as_os_str().is_empty())
+                .map(Path::to_path_buf)
+        };
+        let copy = |path: PathBuf| {
+            let app = self.clone();
+            move || app.copy_text(path.display().to_string())
+        };
+        let open = self.clone();
+        let target = path.clone();
+        let mut items = Vec::new();
+        if !row.directory {
+            items.push(
+                MenuItemContent::new("Open")
+                    .enabled(known)
+                    .callback(move || open.open(target.clone())),
+            );
+            items.push(MenuItemContent::separator());
+        }
+        items.push(
+            MenuItemContent::new("Copy Path")
+                .enabled(known)
+                .callback(copy(path)),
+        );
+        items.push(
+            MenuItemContent::new("Copy Relative Path")
+                .enabled(relative.is_some())
+                .callback(copy(relative.unwrap_or_default())),
+        );
+        Menu::new(items)
     }
 
     fn find_view(&self) -> impl View + Clone + use<> {
@@ -892,49 +994,53 @@ impl App {
         let options = self.find_options.get();
         vstack! {
             hstack! {
-                TextField::new(self.query.clone()).selection_color(theme.colors().selection).background_color(theme.colors().elevated).text_color(theme.colors().foreground).placeholder_color(theme.colors().muted).border_color(theme.colors().border).focused_border_color(theme.colors().accent).material(theme.input_material()).placeholder("Find").autofocus(true)
+                super::controls::text_field(self.query.clone(), &theme).placeholder("Find").autofocus(true)
                     .on_submit(move || submit.find(false)).frame_width(f32::INFINITY),
-                Button::new("Previous").header_style().text_color(theme.colors().foreground).background_color(Color::TRANSPARENT).on_click(move || previous.find(true)),
-                Button::new("Next").header_style().text_color(theme.colors().foreground).background_color(Color::TRANSPARENT).on_click(move || next.find(false)),
-                Button::new("×").header_style().text_color(theme.colors().foreground).background_color(Color::TRANSPARENT).on_click(move || close.find_open.set(false)),
+                icon_button(Icon::ChevronUp, "Previous Match", "Shift+F3", true, move || previous.find(true)),
+                icon_button(Icon::ChevronDown, "Next Match", "F3", true, move || next.find(false)),
+                icon_button(Icon::X, "Close", "Esc", true, move || close.find_open.set(false)),
             }.spacing(6.0),
             hstack! {
-                TextField::new(self.replacement.clone()).selection_color(theme.colors().selection).background_color(theme.colors().elevated).text_color(theme.colors().foreground).placeholder_color(theme.colors().muted).border_color(theme.colors().border).focused_border_color(theme.colors().accent).material(theme.input_material()).placeholder("Replace with").frame_width(f32::INFINITY),
-                Button::new("Replace").header_style().text_color(theme.colors().foreground).background_color(Color::TRANSPARENT).on_click(move || replace.replace_match()),
-                Button::new("Replace All").header_style().text_color(theme.colors().foreground).background_color(Color::TRANSPARENT).on_click(move || all.replace_all()),
+                super::controls::text_field(self.replacement.clone(), &theme).placeholder("Replace with").frame_width(f32::INFINITY),
+                Button::new("Replace").header_style().on_click(move || replace.replace_match()),
+                Button::new("Replace All").header_style().on_click(move || all.replace_all()),
             }.spacing(6.0),
             hstack! {
-                Button::new("Aa").header_style().font_size(12.0).text_color(theme.colors().foreground).background_color(if options.match_case {theme.colors().selection} else {Color::TRANSPARENT}).on_click(move ||case.find_options.update(|o| o.match_case = !o.match_case)),
-                Button::new("Whole Word").header_style().font_size(12.0).text_color(theme.colors().foreground).background_color(if options.whole_word {theme.colors().selection} else {Color::TRANSPARENT}).on_click(move ||word.find_options.update(|o| o.whole_word = !o.whole_word)),
-                Button::new(".*").header_style().font_size(12.0).text_color(theme.colors().foreground).background_color(if options.regex {theme.colors().selection} else {Color::TRANSPARENT}).on_click(move ||regex.find_options.update(|o| o.regex = !o.regex)),
+                option_button("Aa", "Match Case", options.match_case, theme.colors().selection, move || case.find_options.update(|o| o.match_case = !o.match_case)),
+                option_button("Whole Word", "Match Whole Word", options.whole_word, theme.colors().selection, move || word.find_options.update(|o| o.whole_word = !o.whole_word)),
+                option_button(".*", "Use Regular Expression", options.regex, theme.colors().selection, move || regex.find_options.update(|o| o.regex = !o.regex)),
                 Spacer::new(),
             }.spacing(4.0),
             Text::from_state(self.search_status.clone()).font_size(11.0).color(theme.colors().muted),
         }.alignment(Alignment::Leading).spacing(6.0).padding(10.0).surface_style(theme.popup_style()).corner_radius(10.0).clip_content(true)
     }
 
-    pub(super) fn confirmation_view(&self) -> impl View + Clone + use<> {
-        let theme = self.theme.get();
+    /// Presents the questions that block the workbench; empty by itself.
+    fn alerts(&self) -> impl View + Clone + use<> {
+        let closing = self.clone();
+        let discarding = self.clone();
+        VStack::new(())
+            .alert_item(self.confirming.clone(), move |name| {
+                closing.confirm_close(name)
+            })
+            .alert_item(self.git_discard(), move |target| {
+                discarding.confirm_discard(target)
+            })
+            .palette(self.theme.get().alert_palette())
+    }
+
+    /// Asked over the workbench when closing would lose edits.
+    fn confirm_close(&self, name: String) -> Alert {
         let save = self.clone();
         let discard = self.clone();
         let cancel = self.clone();
-        vstack! {
-            Text::from_state(self.confirmation.clone()).font_size(18.0).color(theme.colors().foreground),
-            Text::new("Your changes will be lost if you discard them.").font_size(13.0).color(theme.colors().muted),
-            Text::from_state(self.status.clone()).font_size(11.0).color(theme.colors().foreground),
-            Spacer::new(),
-            hstack! {
-                Button::new("Cancel").material(theme.input_material()).text_color(theme.colors().foreground).on_click(move || cancel.cancel_close()),
-                Spacer::new(),
-                Button::new("Discard").material(theme.input_material()).text_color(theme.colors().foreground).on_click(move || discard.discard_close()),
-                Button::new("Save").material(theme.input_material()).text_color(theme.colors().foreground).on_click(move || save.save()),
-            }.spacing(10.0),
-        }
-        .alignment(Alignment::Leading)
-        .spacing(14.0)
-        .padding(24.0)
-        .frame(f32::INFINITY, f32::INFINITY)
-        .surface_style(theme.chrome_style())
+        Alert::new(format!("Save changes to {name}?"))
+            .message("Your changes will be lost if you discard them.")
+            .button(AlertButton::new("Save", move || save.save_close()).default_action())
+            .button(AlertButton::destructive("Discard", move || {
+                discard.discard_close()
+            }))
+            .button(AlertButton::cancel("Cancel").on_choose(move || cancel.cancel_close()))
     }
 
     pub(super) fn item(
@@ -945,10 +1051,10 @@ impl App {
         action: fn(&App),
     ) -> MenuEntry {
         let app = self.clone();
-        let shortcut = if cfg!(target_os = "macos") && !matches!(id, "completion" | "go-to-line") {
-            shortcut.replacen("Ctrl+", "Cmd+", 1)
-        } else {
+        let shortcut = if matches!(id, "completion" | "go-to-line") {
             shortcut.into()
+        } else {
+            platform_keys(shortcut)
         };
         MenuEntry::Item(
             MenuItemModel::new(id, label)

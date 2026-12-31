@@ -1468,14 +1468,11 @@ impl App {
                 if_view!(themes,
                     hstack! {
                         Button::new("Commands").icon(Icon::ArrowLeft).header_style().font_size(12.0)
-                            .text_color(colors.foreground).background_color(Color::TRANSPARENT)
                             .on_click(move || back.show_commands()),
                         Spacer::new(),
                     }.frame(f32::INFINITY, 24.0),
                     VStack::new(())),
-                TextField::new(self.nav.query.clone()).selection_color(colors.selection).placeholder(placeholder).placeholder_color(colors.muted).font_size(13.0)
-                    .text_color(colors.foreground).background_color(colors.elevated)
-                    .border_color(colors.border).focused_border_color(colors.accent).material(self.theme.get().input_material())
+                super::controls::text_field(self.nav.query.clone(), &self.theme.get()).placeholder(placeholder).font_size(13.0)
                     .autofocus(true).on_submit(move || submit.accept_navigation())
                     .on_cancel(move || close.close_navigation()).frame(f32::INFINITY, 32.0),
                 ListView::new(self.nav.rows.clone(), self.nav.selected.clone(), 34.0, move |index, row: Row, selected| {

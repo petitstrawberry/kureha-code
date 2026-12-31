@@ -2424,9 +2424,7 @@ impl App {
         let cancel = self.clone();
         let rename_view = if_view!(rename.is_some(), super::popup::Anchored::new(
             Surface::floating(vstack! {
-                TextField::new(rename_input).selection_color(colors.selection).font_size(13.0).autofocus(true)
-                    .text_color(colors.foreground).background_color(colors.elevated)
-                    .border_color(colors.border).focused_border_color(colors.accent).material(self.theme.get().input_material())
+                super::controls::text_field(rename_input, &self.theme.get()).font_size(13.0).autofocus(true)
                     .on_submit(move || submit.submit_rename())
                     .on_cancel(move || { cancel.dismiss_language_panel(); }).frame(320.0, 30.0),
                 Text::new("Current file only · Enter apply · Esc cancel").font_size(11.0).color(colors.muted),
@@ -2584,8 +2582,6 @@ impl App {
                 Button::new(label)
                     .header_style()
                     .font_size(12.0)
-                    .text_color(colors.foreground)
-                    .background_color(Color::TRANSPARENT)
                     .padding(5.0)
                     .on_click(move || {
                         if let Some(location) = &target {
@@ -2596,7 +2592,7 @@ impl App {
             })
             .collect::<Vec<_>>();
         if_view!(is_open, vstack! {
-            hstack! { Text::new(title).font_size(12.0).color(colors.foreground), Spacer::new(), Button::new("×").header_style().text_color(colors.foreground).on_click(move || { close.dismiss_language_panel(); }), }.spacing(8.0),
+            hstack! { Text::new(title).font_size(12.0).color(colors.foreground), Spacer::new(), super::controls::icon_button(Icon::X, "Close", "Esc", true, move || { close.dismiss_language_panel(); }), }.spacing(8.0),
             ScrollView::new(VStack::new(super::ui::ViewCollection(rows)).spacing(0.0)).frame(f32::INFINITY, 140.0),
         }.spacing(6.0).padding(10.0).surface_style(self.theme.get().chrome_style()), VStack::new(()))
     }

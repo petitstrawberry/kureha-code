@@ -44,11 +44,24 @@ fn workbench_preview() {
         themes.collect()
     };
     for theme in themes {
-        for scene in ["empty", "workbench", "find", "palette", "search", "themes"] {
+        for scene in [
+            "empty",
+            "workbench",
+            "find",
+            "palette",
+            "search",
+            "themes",
+            "settings",
+            "close",
+        ] {
             if !matches!(theme, Theme::Light | Theme::Dark)
+                && !theme.name().starts_with("Kureha")
                 && scene != "workbench"
-                && !(theme.name() == "Kureha" && scene == "themes")
             {
+                continue;
+            }
+            // KUREHA_PREVIEW_SCENE renders one scene only.
+            if std::env::var("KUREHA_PREVIEW_SCENE").is_ok_and(|only| only != scene) {
                 continue;
             }
             let app = if scene == "empty" {
@@ -106,6 +119,18 @@ fn workbench_preview() {
                 }
                 "themes" => app.show_theme_picker(false),
                 "search" => app.show_project_search(),
+                "settings" => app.open_settings(),
+                "close" => {
+                    let id = app.document_id();
+                    app.edit(
+                        id,
+                        &EditDelta {
+                            replaced_range: 0..0,
+                            inserted: "// ".into(),
+                        },
+                    );
+                    app.request_close(Some(id));
+                }
                 _ => {}
             }
             let mut pipeline = RenderingPipeline::new();
@@ -116,7 +141,11 @@ fn workbench_preview() {
                     .create_element(),
             );
             pipeline.layout_initial();
-            if scene != "empty" {
+            if scene == "close" {
+                // The alert fades in.
+                pipeline.render();
+                pipeline.advance_animations(Duration::from_secs(1));
+            } else if !matches!(scene, "empty" | "settings") {
                 let id = app.active_id().unwrap();
                 let path = PathBuf::from("/project/kureha-code/src/theme.rs");
                 let deadline = Instant::now() + Duration::from_secs(5);

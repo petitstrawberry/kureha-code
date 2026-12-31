@@ -2,7 +2,8 @@
 //! Apply `style_text_view` to the editor and use `colors` for workbench surfaces.
 //! Theme selection is explicit; call `syntax::set_theme` when it changes.
 use scarlet_ui::prelude::{
-    Color, ColorPalette, ColorScheme, ElevationRole, GlassMaterial, SurfaceStyle, TextView,
+    Color, ColorPalette, ColorScheme, ElevationRole, GlassMaterial, SurfaceStyle, SystemColor,
+    TextView,
 };
 use syntect::highlighting::{Color as SyntaxColor, StyleModifier, Theme as SyntaxTheme, ThemeItem};
 
@@ -80,25 +81,78 @@ impl Theme {
         }
     }
 
+    /// This theme as ScarletUI's palette, so that its controls, menus, alerts
+    /// and tooltips have the theme's colors without being told one by one.
     pub fn palette(&self) -> ColorPalette {
-        match self {
-            Self::Light => ColorPalette::light(),
-            Self::Dark => ColorPalette::dark(),
-            Self::Custom(theme) => {
-                if theme.dark {
-                    ColorPalette::dark()
-                } else {
-                    ColorPalette::light()
-                }
-            }
-        }
+        let c = self.colors();
+        let workspace = self.workspace_background();
+        let faint = |amount: f32| over(c.foreground.with_opacity(amount), c.elevated);
+        // Menus keep the normal text color on the highlighted item, so the
+        // highlight is as strong as that still reads.
+        let readable = (contrast(c.foreground, c.elevated) * 0.85).min(4.5);
+        let highlight = (0..=10)
+            .map(|step| {
+                let mut highlight = c.highlight();
+                highlight.a *= 1.0 - step as f32 / 10.0;
+                over(highlight, c.elevated)
+            })
+            .find(|color| contrast(c.foreground, *color) >= readable)
+            .unwrap_or(c.elevated);
+        ColorPalette::of(self.scheme())
+            .with(SystemColor::Background, c.background)
+            .with(SystemColor::BackgroundSecondary, c.surface)
+            .with(SystemColor::BackgroundTertiary, faint(0.06))
+            .with(SystemColor::Text, c.foreground)
+            .with(SystemColor::TextSecondary, c.muted)
+            .with(
+                SystemColor::TextTertiary,
+                over(c.muted.with_opacity(0.75), c.elevated),
+            )
+            .with(SystemColor::TextInverse, c.background)
+            .with(SystemColor::Primary, c.accent)
+            .with(SystemColor::PrimaryLight, c.accent.with_opacity(0.7))
+            .with(SystemColor::PrimaryDark, c.accent)
+            .with(SystemColor::Accent, c.accent)
+            .with(SystemColor::AccentHighlight, c.accent.with_opacity(0.7))
+            .with(SystemColor::Error, c.error)
+            .with(SystemColor::Warning, c.warning)
+            .with(SystemColor::Border, c.border)
+            .with(SystemColor::Divider, c.border)
+            .with(SystemColor::Surface, c.elevated)
+            .with(SystemColor::SurfaceVariant, c.surface)
+            .with(SystemColor::ButtonBackground, c.elevated)
+            .with(
+                SystemColor::HeaderButtonHover,
+                c.foreground.with_opacity(0.08),
+            )
+            .with(
+                SystemColor::HeaderButtonPressed,
+                c.foreground.with_opacity(0.16),
+            )
+            .with(SystemColor::MenuHover, highlight)
+            .with(SystemColor::MenuActive, highlight)
+            .with(SystemColor::WindowBackground, workspace)
+            .with(SystemColor::WindowBorder, c.border)
+            .with(SystemColor::WindowTitlebarBackground, workspace)
+            .with(SystemColor::WindowTitlebarTextActive, c.foreground)
+            .with(SystemColor::WindowTitlebarTextInactive, c.muted)
+            .with(SystemColor::WindowTitlebarBorder, c.border)
+    }
+
+    /// The palette for alerts, whose filled buttons have white labels: the
+    /// accent and the error color as dark as those need to read.
+    pub fn alert_palette(&self) -> ColorPalette {
+        let c = self.colors();
+        self.palette()
+            .with(SystemColor::Primary, under_white(c.accent))
+            .with(SystemColor::Error, under_white(c.error))
     }
 
     pub fn colors(&self) -> WorkbenchColors {
         if let Self::Custom(theme) = self {
             return theme.colors;
         }
-        let p = self.palette();
+        let p = ColorPalette::of(self.scheme());
         let foreground = match self {
             Self::Light => Color::rgb(36, 41, 47),
             Self::Dark => Color::rgb(200, 204, 211),
@@ -369,6 +423,14 @@ fn over(top: Color, below: Color) -> Color {
     }
 }
 
+/// `color`, darkened until white text on it has a contrast of 4.5:1.
+fn under_white(color: Color) -> Color {
+    (0..=20)
+        .map(|step| over(Color::BLACK.with_opacity(step as f32 / 20.0), color))
+        .find(|color| contrast(*color, Color::WHITE) >= 4.5)
+        .unwrap_or(Color::BLACK)
+}
+
 /// WCAG contrast ratio of two opaque colors.
 pub fn contrast(a: Color, b: Color) -> f32 {
     let luminance = |c: Color| {
@@ -514,6 +576,31 @@ mod tests {
             let selected = colors.selected_foreground.unwrap_or(colors.accent);
             if contrast(Color { a: 1.0, ..selected }, behind) >= plain.min(4.5) {
                 assert_eq!(text, Color { a: 1.0, ..selected }, "{}", theme.name());
+            }
+        }
+    }
+
+    /// Standard controls take the theme's own colors, and their text reads.
+    #[test]
+    fn every_bundled_theme_gives_scarletui_a_readable_palette() {
+        let themes = Theme::ALL
+            .into_iter()
+            .chain(PRESETS.iter().map(|(name, _)| preset(name).unwrap()));
+        for theme in themes {
+            let (colors, palette) = (theme.colors(), theme.palette());
+            let name = theme.name();
+            assert_eq!(palette.scheme(), theme.scheme(), "{name}");
+            assert_eq!(palette.primary(), colors.accent, "{name}");
+            assert_eq!(palette.text_primary(), colors.foreground, "{name}");
+            let menu = palette.color(SystemColor::MenuHover);
+            let plain = contrast(colors.foreground, colors.elevated);
+            assert!(
+                contrast(colors.foreground, menu) >= (plain * 0.85).min(4.5),
+                "{name}: menus"
+            );
+            let alert = theme.alert_palette();
+            for fill in [alert.primary(), alert.error()] {
+                assert!(contrast(fill, Color::WHITE) >= 4.5, "{name}: alerts");
             }
         }
     }

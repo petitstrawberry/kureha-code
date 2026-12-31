@@ -230,15 +230,14 @@ impl App {
                     .map(|(index, label)| {
                         let (app, key) = (self.clone(), prompt.key.clone());
                         // The main choice in the accent colour.
-                        let (text, border) = if index == 0 {
-                            (colors.accent, colors.accent)
+                        let text = if index == 0 {
+                            colors.accent
                         } else {
-                            (colors.foreground, colors.border)
+                            colors.foreground
                         };
                         Button::new(label.clone())
                             .font_size(12.0)
                             .text_color(text)
-                            .border_color(border)
                             .material(theme.input_material())
                             .on_click(move || app.answer(&key, index))
                     })
@@ -291,6 +290,7 @@ impl App {
         };
         hstack! {
             self.git_status_bar(),
+            if_view!(!progress.is_empty(), Spinner::new().size(12.0), VStack::new(())),
             HStack::new(super::ui::ViewCollection(
                 progress
                     .into_iter()
@@ -300,19 +300,8 @@ impl App {
             .spacing(10.0),
             if_view!(!text.is_empty(),
                 Text::new(text.clone()).font_size(11.0).color(color)
-                    .on_event(move |event| {
-                        if matches!(
-                            event,
-                            Event::Mouse(scarlet_ui::event::MouseEvent::ButtonPressed {
-                                button: scarlet_ui::event::MouseButton::Left,
-                                ..
-                            })
-                        ) {
-                            history.show_message_history();
-                            return true;
-                        }
-                        false
-                    }),
+                    .on_click(move || history.show_message_history())
+                    .help("Show Messages"),
                 VStack::new(())),
         }
         .spacing(12.0)
