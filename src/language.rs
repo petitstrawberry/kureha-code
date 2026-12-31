@@ -620,6 +620,7 @@ impl Service {
             let started = thread::Builder::new()
                 .name("kureha-language-server".into())
                 .spawn(move || {
+                    let _wake = kureha_code::pulse::WakeOnDrop;
                     let result =
                         config.and_then(|(program, args)| Client::spawn(&program, &args, &cwd));
                     let _ = sender.send(result);

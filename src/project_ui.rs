@@ -216,6 +216,7 @@ impl App {
         match thread::Builder::new()
             .name("kureha-project-search".into())
             .spawn(move || {
+                let _wake = kureha_code::pulse::WakeOnDrop;
                 let _ = sender.send(work(&stopped));
             }) {
             Ok(_) => {
@@ -1287,14 +1288,14 @@ mod tests {
         .expect("visible real search result");
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
             button: MouseButton::Left,
-            x: hit.x as i32,
-            y: hit.y as i32,
+            x: hit.x,
+            y: hit.y,
             click_count: 1,
         }));
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
             button: MouseButton::Left,
-            x: hit.x as i32,
-            y: hit.y as i32,
+            x: hit.x,
+            y: hit.y,
             click_count: 1,
         }));
         assert_eq!(
@@ -1349,14 +1350,14 @@ mod tests {
         for event in [
             MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
-                x: button.x as i32,
-                y: button.y as i32,
+                x: button.x,
+                y: button.y,
                 click_count: 1,
             },
             MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
-                x: button.x as i32,
-                y: button.y as i32,
+                x: button.x,
+                y: button.y,
                 click_count: 1,
             },
         ] {

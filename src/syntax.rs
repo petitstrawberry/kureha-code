@@ -418,6 +418,7 @@ impl Service {
                     let catalog = CATALOG.get_or_init(Catalog::new);
                     let highlight = incremental.highlight(catalog, &request);
                     worker.0.lock().unwrap().publish(&request, highlight);
+                    crate::pulse::wake();
                 }
             })
             .is_ok();

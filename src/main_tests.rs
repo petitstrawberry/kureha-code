@@ -1228,15 +1228,15 @@ fn explorer_keeps_scroll_and_user_width_when_workbench_updates() {
     for event in [
         MouseEvent::ButtonPressed {
             button: MouseButton::Left,
-            x: grip.x.round() as i32,
-            y: 350,
+            x: grip.x.round(),
+            y: 350.0,
             click_count: 1,
         },
-        MouseEvent::Moved { x: 330, y: 350 },
+        MouseEvent::Moved { x: 330.0, y: 350.0 },
         MouseEvent::ButtonReleased {
             button: MouseButton::Left,
-            x: 330,
-            y: 350,
+            x: 330.0,
+            y: 350.0,
             click_count: 1,
         },
     ] {
@@ -1253,7 +1253,7 @@ fn explorer_keeps_scroll_and_user_width_when_workbench_updates() {
     }
     let resized = state(&pipeline);
     assert!(resized.1 > 300.0, "sidebar drag: {resized:?}");
-    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 400, y: 350 }));
+    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 400.0, y: 350.0 }));
     pipeline.render();
     assert_eq!(
         state(&pipeline),
@@ -1261,10 +1261,10 @@ fn explorer_keeps_scroll_and_user_width_when_workbench_updates() {
         "released divider kept following the pointer"
     );
     pipeline.handle_event(&Event::Mouse(MouseEvent::Wheel {
-        delta_x: 0,
-        delta_y: -980,
-        x: 100,
-        y: 300,
+        delta_x: 0.0,
+        delta_y: -980.0,
+        x: 100.0,
+        y: 300.0,
         phase: WheelPhase::Moved,
         source: ScrollSource::Trackpad,
     }));
@@ -1289,14 +1289,14 @@ fn explorer_keeps_scroll_and_user_width_when_workbench_updates() {
     for event in [
         MouseEvent::ButtonPressed {
             button: MouseButton::Left,
-            x: 100,
-            y: 800,
+            x: 100.0,
+            y: 800.0,
             click_count: 1,
         },
         MouseEvent::ButtonReleased {
             button: MouseButton::Left,
-            x: 100,
-            y: 800,
+            x: 100.0,
+            y: 800.0,
             click_count: 1,
         },
     ] {
@@ -1338,18 +1338,18 @@ fn explorer_keeps_scroll_and_user_width_when_workbench_updates() {
         "opening the file moved the viewport"
     );
 
-    let x = scrolled.1 as i32 + 3;
+    let x = scrolled.1 + 3.0;
     pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
         button: MouseButton::Left,
         x,
-        y: 350,
+        y: 350.0,
         click_count: 1,
     }));
-    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: x + 25, y: 350 }));
+    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: x + 25.0, y: 350.0 }));
     pipeline.render();
     let before_blur = state(&pipeline);
     pipeline.handle_event(&Event::Focus(scarlet_ui::event::FocusEvent::Lost));
-    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: x + 100, y: 350 }));
+    pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: x + 100.0, y: 350.0 }));
     pipeline.render();
     assert_eq!(
         state(&pipeline),
@@ -1388,11 +1388,11 @@ fn selection_and_find_overlay_preserve_document_viewport_and_scroll() {
     }
 
     let original = document(pipeline.element_tree().root().unwrap(), Point::ZERO).unwrap();
-    let x = (original.1.origin.x + 110.0) as i32;
-    let y = (original.1.origin.y + 80.0) as i32;
+    let x = original.1.origin.x + 110.0;
+    let y = original.1.origin.y + 80.0;
     pipeline.handle_event(&Event::Mouse(MouseEvent::Wheel {
-        delta_x: 0,
-        delta_y: -3000,
+        delta_x: 0.0,
+        delta_y: -3000.0,
         x,
         y,
         phase: WheelPhase::Moved,
@@ -1409,7 +1409,7 @@ fn selection_and_find_overlay_preserve_document_viewport_and_scroll() {
         click_count: 1,
     }));
     let anchor = bindings.selection.get().anchor;
-    for offset in [20, 45, 70, 45, 20] {
+    for offset in [20.0, 45.0, 70.0, 45.0, 20.0] {
         pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
             x: x + offset,
             y: y + offset,
@@ -1543,14 +1543,14 @@ fn clicking_document_returns_shortcuts_from_terminal_to_editor() {
     pipeline.render();
     pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
         button: MouseButton::Left,
-        x: 500,
-        y: 160,
+        x: 500.0,
+        y: 160.0,
         click_count: 1,
     }));
     pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
         button: MouseButton::Left,
-        x: 500,
-        y: 160,
+        x: 500.0,
+        y: 160.0,
         click_count: 1,
     }));
     pipeline.render();
@@ -1824,7 +1824,7 @@ fn empty_workspace_stays_empty_until_a_document_is_explicitly_created_or_opened(
     assert_eq!(app.active_id(), None);
     assert_eq!(app.window_title(), env!("APP_NAME"));
     assert_eq!(app.pane_order(), vec![0]);
-    app.on_idle();
+    app.look();
     assert!(app.position.get().is_empty());
     assert!(app.language_status.get().is_empty());
     app.save();
@@ -1905,16 +1905,16 @@ fn choose_context_row(
     assert!(
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
             button: MouseButton::Right,
-            x: point.x as i32,
-            y: point.y as i32,
+            x: point.x,
+            y: point.y,
             click_count: 1,
         }))
     );
     assert!(pipeline.context_menu_is_open());
     pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
         button: MouseButton::Right,
-        x: point.x as i32,
-        y: point.y as i32,
+        x: point.x,
+        y: point.y,
         click_count: 1,
     }));
     for keycode in std::iter::repeat_n(KeyCode::Down, down).chain([KeyCode::Enter]) {
@@ -2151,7 +2151,7 @@ fn code_selection_drag_keeps_its_split_outside_the_view_and_autoscrolls() {
     rects.sort_by(|a, b| a.origin.x.total_cmp(&b.origin.x));
     assert_eq!(rects.len(), 2);
     let view = rects[0];
-    let start = (view.origin.x as i32 + 120, view.origin.y as i32 + 55);
+    let start = (view.origin.x + 120.0, view.origin.y + 55.0);
     pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
         button: MouseButton::Left,
         x: start.0,
@@ -2162,15 +2162,15 @@ fn code_selection_drag_keeps_its_split_outside_the_view_and_autoscrolls() {
     let anchor = left.selection.get().anchor;
     assert!(anchor.byte > 0);
     pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-        x: view.origin.x as i32 - 35,
+        x: view.origin.x - 35.0,
         y: start.1,
     }));
     pipeline.render();
     assert_eq!(left.selection.get().anchor, anchor);
     assert!(left.selection.get().caret.byte < anchor.byte);
     let outside = (
-        rects[1].origin.x as i32 + 100,
-        (view.origin.y + view.size.height + 40.) as i32,
+        rects[1].origin.x + 100.0,
+        view.origin.y + view.size.height + 40.,
     );
     pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
         x: outside.0,

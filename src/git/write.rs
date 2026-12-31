@@ -230,6 +230,7 @@ impl Writer {
                     if outbox.send((id, operation, result)).is_err() {
                         break;
                     }
+                    crate::pulse::wake();
                 }
             })
             .map_err(|e| format!("Cannot start the Git writer: {e}"))?;

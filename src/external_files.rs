@@ -146,6 +146,7 @@ impl App {
                     let (tx, rx) = mpsc::channel();
                     rt.external_files.pending = Some(rx);
                     thread::spawn(move || {
+                        let _wake = kureha_code::pulse::WakeOnDrop;
                         let _ = tx.send(scan(snapshots));
                     });
                 }

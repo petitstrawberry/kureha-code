@@ -983,6 +983,7 @@ pub fn preload() {
         let _ = std::thread::Builder::new()
             .name("extensions".into())
             .spawn(|| {
+                let _wake = crate::pulse::WakeOnDrop;
                 registry();
             });
     }
