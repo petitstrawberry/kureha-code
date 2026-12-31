@@ -21,6 +21,7 @@ use std::{
         mpsc,
     },
     thread,
+    time::Instant,
 };
 mod editing_ui;
 mod environment_ui;
@@ -126,6 +127,9 @@ struct Runtime {
     environment: environment_ui::State,
     git: git_ui::State,
     window_drag_requested: bool,
+    pace: kureha_code::pulse::Pace,
+    /// The timer of the next look, and when it is due.
+    next_look: Option<(Instant, TimerHandle)>,
     terminal_return_focus: Option<u64>,
     history: location_history::History,
     markdown: markdown_ui::Previews,
@@ -738,6 +742,7 @@ impl App {
             .name("kureha-file".into())
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
+                let _wake = kureha_code::pulse::WakeOnDrop;
                 let _ = sender.send(job());
             }) {
             Ok(_) => {
@@ -933,6 +938,7 @@ impl App {
         let started = thread::Builder::new()
             .name("kureha-explorer".into())
             .spawn(move || {
+                let _wake = kureha_code::pulse::WakeOnDrop;
                 let result = (|| {
                     let path = if root {
                         std::fs::canonicalize(requested)?
@@ -1680,6 +1686,7 @@ impl Application for App {
         if ctx.scene_key.as_str() != "main" {
             return;
         }
+        self.look();
         let title = self.window_title();
         let mut rt = self.runtime.lock().unwrap();
         if title != rt.title {
@@ -1714,8 +1721,12 @@ impl Application for App {
     ) {
         self.status.set(error.to_string());
     }
+}
 
-    fn on_idle(&mut self) {
+impl App {
+    /// Collects what workers finished and starts what is due. Runs in every
+    /// cycle; the application sleeps between them.
+    fn look(&self) {
         self.poll_terminals();
         self.poll_theme_settings();
         if self.runtime.lock().unwrap().settings_tab.is_some() {
@@ -1739,6 +1750,23 @@ impl Application for App {
         if kureha_code::syntax::poll() {
             self.syntax_revision
                 .update(|revision| *revision = revision.wrapping_add(1));
+        }
+        self.schedule_look();
+    }
+
+    /// Comes back in time for hover delays, debounced requests and files
+    /// changed on disk, which nothing else announces.
+    fn schedule_look(&self) {
+        let mut rt = self.runtime.lock().unwrap();
+        let now = Instant::now();
+        let wait = rt.pace.next();
+        // Starting a timer asks for a cycle, so keep one that is soon enough.
+        if rt
+            .next_look
+            .as_ref()
+            .is_none_or(|(due, _)| *due <= now || *due > now + wait)
+        {
+            rt.next_look = Some((now + wait, after(wait, || {})));
         }
     }
 }

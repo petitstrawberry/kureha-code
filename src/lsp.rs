@@ -250,6 +250,7 @@ impl Client {
         thread::Builder::new()
             .name("lsp-reader".into())
             .spawn(move || {
+                let _wake = crate::pulse::WakeOnDrop;
                 let mut reader = BufReader::new(stdout);
                 while !state.stopped.load(Ordering::Acquire) {
                     let result = (|| {
@@ -265,6 +266,7 @@ impl Client {
                         state.fail(e);
                         break;
                     }
+                    crate::pulse::wake();
                 }
             })
             .map_err(|e| format!("Cannot start LSP reader: {e}"))?;

@@ -453,12 +453,12 @@ impl Renderer {
         }
     }
 
-    fn link(&self, x: i32, y: i32) -> Option<String> {
+    fn link(&self, x: f32, y: f32) -> Option<String> {
         if let Some((_, _, link)) = self
             .layout
             .images
             .iter()
-            .find(|(rect, _, _)| rect.contains(Point::new(x as f32, y as f32)))
+            .find(|(rect, _, _)| rect.contains(Point::new(x, y)))
         {
             return Some(link.clone());
         }
@@ -466,7 +466,7 @@ impl Renderer {
             .runs
             .iter()
             .find(|run| {
-                run.rect.contains(Point::new(x as f32, y as f32)) && run.style.link.is_some()
+                run.rect.contains(Point::new(x, y)) && run.style.link.is_some()
             })
             .and_then(|r| r.style.link.clone())
     }
@@ -769,14 +769,14 @@ mod tests {
         };
         let press = Event::Mouse(MouseEvent::ButtonPressed {
             button: MouseButton::Left,
-            x: point.x as i32 + 1,
-            y: point.y as i32 + 1,
+            x: point.x + 1.0,
+            y: point.y + 1.0,
             click_count: 1,
         });
         let release = Event::Mouse(MouseEvent::ButtonReleased {
             button: MouseButton::Left,
-            x: point.x as i32 + 1,
-            y: point.y as i32 + 1,
+            x: point.x + 1.0,
+            y: point.y + 1.0,
             click_count: 1,
         });
         assert!(renderer.handle_event(&press, Phase::Target));
@@ -797,10 +797,10 @@ mod tests {
         pipeline.layout_initial();
         pipeline.render();
         assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Wheel {
-            delta_x: 0,
-            delta_y: -10000,
-            x: 100,
-            y: 100,
+            delta_x: 0.0,
+            delta_y: -10000.0,
+            x: 100.0,
+            y: 100.0,
             phase: WheelPhase::Moved,
             source: ScrollSource::Trackpad
         })));

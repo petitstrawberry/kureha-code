@@ -64,13 +64,13 @@ fn long_hover_scrolls_repeatedly_inside_the_workbench() {
 
     let origin = body(pipeline.element_tree().root().unwrap(), Point::ZERO).unwrap();
     let start = Instant::now();
-    for direction in [-1, 1] {
+    for direction in [-1.0, 1.0] {
         for _ in 0..3 {
             assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Wheel {
-                delta_x: 0,
-                delta_y: direction * 30,
-                x: (origin.x + 50.0) as i32,
-                y: (origin.y + 50.0) as i32,
+                delta_x: 0.0,
+                delta_y: direction * 30.0,
+                x: origin.x + 50.0,
+                y: origin.y + 50.0,
                 phase: WheelPhase::Moved,
                 source: ScrollSource::Trackpad
             })));
@@ -81,7 +81,7 @@ fn long_hover_scrolls_repeatedly_inside_the_workbench() {
             Panel::Hover(_)
         ));
         let offset = body(pipeline.element_tree().root().unwrap(), Point::ZERO).unwrap();
-        if direction < 0 {
+        if direction < 0.0 {
             assert!(offset.y < origin.y, "{offset:?} / {origin:?}");
         } else {
             assert!((offset.y - origin.y).abs() < 1.0);
@@ -149,8 +149,8 @@ fn scrolling_document_dismisses_hover_and_invalidates_its_pending_target() {
 
     let bounds = editor(pipeline.element_tree().root().unwrap(), Point::ZERO).unwrap();
     // Below the popup, but inside the document: this is not a popup wheel event.
-    let x = (bounds.origin.x + 110.0) as i32;
-    let y = (bounds.origin.y + bounds.size.height - 50.0) as i32;
+    let x = bounds.origin.x + 110.0;
+    let y = bounds.origin.y + bounds.size.height - 50.0;
     assert!(
         pipeline
             .element_tree()
@@ -161,8 +161,8 @@ fn scrolling_document_dismisses_hover_and_invalidates_its_pending_target() {
         "the transparent popup area must not intercept the document"
     );
     assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Wheel {
-        delta_x: 0,
-        delta_y: -120,
+        delta_x: 0.0,
+        delta_y: -120.0,
         x,
         y,
         phase: WheelPhase::Moved,
@@ -186,8 +186,8 @@ fn scrolling_document_dismisses_hover_and_invalidates_its_pending_target() {
         .update(&window());
     pipeline.render();
     assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Wheel {
-        delta_x: 0,
-        delta_y: -120,
+        delta_x: 0.0,
+        delta_y: -120.0,
         x,
         y,
         phase: WheelPhase::Moved,

@@ -469,6 +469,7 @@ impl App {
                 let spawned = thread::Builder::new()
                     .name("markdown-preview".into())
                     .spawn(move || {
+                        let _wake = kureha_code::pulse::WakeOnDrop;
                         let mut document = markdown::parse(&snapshot.as_str(), &request.theme);
                         let destinations: BTreeSet<_> = document
                             .blocks
@@ -534,6 +535,7 @@ impl App {
                         thread::Builder::new()
                             .name("markdown-image".into())
                             .spawn(move || {
+                                let _wake = kureha_code::pulse::WakeOnDrop;
                                 let resource = markdown_resources::load(
                                     &request_url,
                                     request_path.as_deref(),
@@ -1368,10 +1370,10 @@ mod tests {
         let wheel = |pipeline: &mut RenderingPipeline| {
             assert!(
                 pipeline.handle_event(&Event::Mouse(MouseEvent::Wheel {
-                    delta_x: 0,
-                    delta_y: -240,
-                    x: point.x as i32,
-                    y: point.y as i32,
+                    delta_x: 0.0,
+                    delta_y: -240.0,
+                    x: point.x,
+                    y: point.y,
                     phase: WheelPhase::Moved,
                     source: ScrollSource::Trackpad
                 })),
@@ -1506,10 +1508,10 @@ mod tests {
             for _ in 0..30 {
                 if mode != "idle" {
                     pipeline.handle_event(&Event::Mouse(scarlet_ui::event::MouseEvent::Wheel {
-                        delta_x: 0,
-                        delta_y: -80,
-                        x: if mode == "preview-scroll" { 1000 } else { 500 },
-                        y: 350,
+                        delta_x: 0.0,
+                        delta_y: -80.0,
+                        x: if mode == "preview-scroll" { 1000.0 } else { 500.0 },
+                        y: 350.0,
                         phase: scarlet_ui::event::WheelPhase::Moved,
                         source: scarlet_ui::event::ScrollSource::Trackpad,
                     }));

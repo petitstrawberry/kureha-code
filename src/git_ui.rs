@@ -682,6 +682,7 @@ impl App {
                 .name("kureha-git-diff".into())
                 .stack_size(2 * 1024 * 1024)
                 .spawn(move || {
+                    let _wake = kureha_code::pulse::WakeOnDrop;
                     let _ = sender.send((tab, request, diff::read(&workdir, &path, side)));
                 });
             if let Err(e) = spawned {

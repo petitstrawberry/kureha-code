@@ -97,6 +97,7 @@ pub fn read_login_shell(timeout: Duration) {
         let started = std::thread::Builder::new()
             .name("kureha-login-shell".into())
             .spawn(move || {
+                let _wake = crate::pulse::WakeOnDrop;
                 let result = login_environment(&shell, timeout);
                 let mut login = LOGIN.write().unwrap();
                 match result {

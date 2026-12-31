@@ -353,7 +353,7 @@ impl Terminal {
         })
     }
 
-    fn scroll_pixels(&self, delta_y: i32, cell_height: f32) -> bool {
+    fn scroll_pixels(&self, delta_y: f32, cell_height: f32) -> bool {
         self.with_inbox(|inbox| {
             // Wheel deltas are logical pixels, positive toward older output.
             // Retain sub-row movement across events and view rebuilds so slow
@@ -443,7 +443,7 @@ impl Terminal {
         let content = grid
             .on_event(move |event| {
                 if let Event::Mouse(scarlet_ui::event::MouseEvent::Wheel { delta_y, .. }) = event {
-                    return *delta_y != 0 && terminal.scroll_pixels(*delta_y, cell_size.height);
+                    return *delta_y != 0.0 && terminal.scroll_pixels(*delta_y, cell_size.height);
                 }
                 if !terminal.focused() {
                     return false;
@@ -570,6 +570,7 @@ fn worker(
         let snapshot = screen::snapshot(parser.screen(), status);
         // One replaceable slot: a slow/hidden UI never holds up PTY draining.
         *output.lock().unwrap() = Some(snapshot);
+        crate::pulse::wake();
     };
     if cancel.load(Ordering::Acquire) {
         return;

@@ -399,6 +399,7 @@ impl Watcher {
                     if outbox.send((request.0, request.1, outcome)).is_err() {
                         break;
                     }
+                    crate::pulse::wake();
                 }
             })
             .map_err(|e| format!("Cannot start the Git worker: {e}"))?;

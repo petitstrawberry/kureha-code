@@ -241,8 +241,8 @@ mod row_tests {
                 let bounds =
                     first_row(pipeline.element_tree().root().unwrap(), Point::ZERO).unwrap();
                 assert!(bounds.size.width > 280.0);
-                let x = (bounds.origin.x + offset) as i32;
-                let y = (bounds.origin.y + bounds.size.height / 2.0) as i32;
+                let x = bounds.origin.x + offset;
+                let y = bounds.origin.y + bounds.size.height / 2.0;
                 for event in [
                     MouseEvent::Moved { x, y },
                     MouseEvent::ButtonPressed {
@@ -251,10 +251,10 @@ mod row_tests {
                         y,
                         click_count: 1,
                     },
-                    MouseEvent::Moved { x: 340, y },
+                    MouseEvent::Moved { x: 340.0, y },
                     MouseEvent::ButtonReleased {
                         button: MouseButton::Left,
-                        x: 340,
+                        x: 340.0,
                         y,
                         click_count: 1,
                     },
@@ -371,6 +371,7 @@ impl App {
         .frame(f32::INFINITY,f32::INFINITY)
         .focusable(self.workbench_focus.clone())
         .on_event_capture(move |event| {
+            keys.runtime.lock().unwrap().pace.stir();
             keys.definition_modifiers(event);
             if keys.tab_drag_event(event) { return true; }
             if keys.nav.capture_shortcut_text(event) { return true; }
@@ -748,7 +749,7 @@ impl App {
                     delta_x, delta_y, ..
                 }) = event
                 {
-                    if (*delta_x != 0 || *delta_y != 0) && keys.focused_group.get() == group {
+                    if (*delta_x != 0.0 || *delta_y != 0.0) && keys.focused_group.get() == group {
                         keys.dismiss_hover_for_scroll();
                     }
                 }
@@ -954,6 +955,7 @@ impl App {
                 .shortcut(shortcut)
                 .on_activate(Arc::new(move || {
                     app.runtime.lock().unwrap().menu_actions.push(action);
+                    kureha_code::pulse::wake();
                 })),
         )
     }

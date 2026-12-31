@@ -553,7 +553,7 @@ mod tests {
         // Word wrap, format on save, minimap, indent backgrounds, active guide.
         assert_eq!(points.len(), 7);
         for (index, point) in points.iter().enumerate() {
-            let (x, y) = (point.x as i32, point.y as i32);
+            let (x, y) = (point.x, point.y);
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
                 click_count: 1,
@@ -909,14 +909,14 @@ mod tests {
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
             button: MouseButton::Left,
             click_count: 1,
-            x: 800,
-            y: 260,
+            x: 800.0,
+            y: 260.0,
         }));
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
             button: MouseButton::Left,
             click_count: 1,
-            x: 800,
-            y: 260,
+            x: 800.0,
+            y: 260.0,
         }));
         pipeline.handle_event(&Event::Keyboard(KeyEvent::Char { c: 'X' }));
         pipeline.handle_event(&Event::TextInputCommit {

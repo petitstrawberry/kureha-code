@@ -42,6 +42,11 @@ impl Watcher {
                 let mut previous = None;
                 let mut force = false;
                 let mut saved = false;
+                let send = |update| {
+                    let sent = sender.send(update).is_ok();
+                    kureha_code::pulse::wake();
+                    sent
+                };
                 loop {
                     let result = (read(&path), read(&settings_path));
                     if force || previous.as_ref() != Some(&result) {
@@ -68,12 +73,9 @@ impl Watcher {
                             })
                         })();
                         previous = Some(result);
-                        if sender
-                            .send(
-                                loaded.unwrap_or_else(|e| Update::Error(format!("Settings: {e}"))),
-                            )
-                            .is_err()
-                        {
+                        if !send(
+                            loaded.unwrap_or_else(|e| Update::Error(format!("Settings: {e}"))),
+                        ) {
                             break;
                         }
                     }
@@ -84,7 +86,7 @@ impl Watcher {
                             let result = create(&path)
                                 .map(|()| Update::Open(path.clone()))
                                 .unwrap_or_else(|e| Update::Error(format!("Theme: {e}")));
-                            if sender.send(result).is_err() {
+                            if !send(result) {
                                 break;
                             }
                         }
@@ -92,7 +94,7 @@ impl Watcher {
                             let result = create_settings(&settings_path)
                                 .map(|()| Update::Open(settings_path.clone()))
                                 .unwrap_or_else(|e| Update::Error(format!("Settings: {e}")));
-                            if sender.send(result).is_err() {
+                            if !send(result) {
                                 break;
                             }
                         }
@@ -102,10 +104,7 @@ impl Watcher {
                                 saved = true;
                             }
                             Err(e) => {
-                                if sender
-                                    .send(Update::Error(format!("Cannot save settings: {e}")))
-                                    .is_err()
-                                {
+                                if !send(Update::Error(format!("Cannot save settings: {e}"))) {
                                     break;
                                 }
                             }

@@ -827,10 +827,10 @@ mod tests {
         assert!(content.height > 340.0);
         assert_eq!(initial.y, 0.0);
         assert!(long.handle_event(&Event::Mouse(MouseEvent::Wheel {
-            delta_x: 0,
-            delta_y: -10000,
-            x: 150,
-            y: 120,
+            delta_x: 0.0,
+            delta_y: -10000.0,
+            x: 150.0,
+            y: 120.0,
             phase: WheelPhase::Moved,
             source: ScrollSource::Trackpad,
         })));

@@ -274,7 +274,7 @@ fn wheel_scrolls_hovered_terminal_without_focus_and_accumulates_trackpad_pixels(
         output: Arc::new(Mutex::new(None)),
     });
     let font = crate::fonts::editor_stack();
-    let height = view::cell_size(font.as_ref()).height as i32;
+    let height = view::cell_size(font.as_ref()).height;
     let mut pipeline = RenderingPipeline::new();
     pipeline.set_root(
         Window::new("Terminal scroll", terminal.view_with_font(font))
@@ -289,17 +289,17 @@ fn wheel_scrolls_hovered_terminal_without_focus_and_accumulates_trackpad_pixels(
             delta_x,
             delta_y,
             x,
-            y: 30,
+            y: 30.0,
             phase: WheelPhase::Moved,
             source,
         })
     };
     // A horizontal gesture and events outside the pane do not scroll it.
-    pipeline.handle_event(&wheel(32, 0, 30, ScrollSource::Wheel));
-    pipeline.handle_event(&wheel(0, 32, 400, ScrollSource::Wheel));
+    pipeline.handle_event(&wheel(32.0, 0.0, 30.0, ScrollSource::Wheel));
+    pipeline.handle_event(&wheel(0.0, 32.0, 400.0, ScrollSource::Wheel));
     assert_eq!(inbox.lock().unwrap().scroll, 0);
-    for _ in 0..height {
-        assert!(pipeline.handle_event(&wheel(0, 1, 30, ScrollSource::Trackpad)));
+    for _ in 0..height as usize {
+        assert!(pipeline.handle_event(&wheel(0.0, 1.0, 30.0, ScrollSource::Trackpad)));
         // Focus changes rebuild the view; its partial row must survive.
         terminal.focus();
         pipeline.render();
@@ -311,7 +311,7 @@ fn wheel_scrolls_hovered_terminal_without_focus_and_accumulates_trackpad_pixels(
         !terminal.focused(),
         "scrolling must not steal keyboard focus"
     );
-    assert!(pipeline.handle_event(&wheel(0, -height * 3, 30, ScrollSource::Wheel)));
+    assert!(pipeline.handle_event(&wheel(0.0, -height * 3.0, 30.0, ScrollSource::Wheel)));
     let inbox = inbox.lock().unwrap();
     assert_eq!(inbox.scroll, -2);
     assert!(

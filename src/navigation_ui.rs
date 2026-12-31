@@ -1229,6 +1229,7 @@ impl App {
                 let spawn = thread::Builder::new()
                     .name("kureha-navigation".into())
                     .spawn(move || {
+                        let _wake = kureha_code::pulse::WakeOnDrop;
                         let result = match index {
                             Some(index) => {
                                 WorkerResult::Matches(navigation::quick_open_cancellable(
@@ -1803,8 +1804,8 @@ mod tests {
         assert!(bounds.len() >= 2);
         let row = bounds[1];
         pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-            x: (row.origin.x + 80.0) as i32,
-            y: (row.origin.y + 17.0) as i32,
+            x: row.origin.x + 80.0,
+            y: row.origin.y + 17.0,
         }));
         assert_eq!(app.nav.selected.get(), Some(1));
         assert_eq!(
@@ -2138,9 +2139,9 @@ mod tests {
                     row(pipeline.element_tree().root().unwrap(), Point::ZERO).expect("palette row");
                 assert!(bounds.size.width > 590.0);
                 assert_flat(element);
-                let x = (bounds.origin.x + offset) as i32;
-                let y = (bounds.origin.y + bounds.size.height / 2.0) as i32;
-                let outside = (bounds.origin.x + bounds.size.width + 15.0) as i32;
+                let x = bounds.origin.x + offset;
+                let y = bounds.origin.y + bounds.size.height / 2.0;
+                let outside = bounds.origin.x + bounds.size.width + 15.0;
                 for event in [
                     MouseEvent::Moved { x, y },
                     MouseEvent::ButtonPressed {
