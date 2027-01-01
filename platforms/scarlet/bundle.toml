@@ -1,8 +1,8 @@
 # Generated from verified Scarlet release archives.
-# Source revision: 15347187080fd66c4447ba1315c17c43e752f11d
+# Source revision: a2be5869f8bc25f6371293f757bc0716fc6fb4a7
 [[layers]]
 kind = "archive"
-url = "https://github.com/petitstrawberry/kureha-code/releases/download/v0.1.0-52.1/kureha-code-scarlet-{arch}-v0.1.0-52.1.tar.gz"
-sha256 = { aarch64 = "sha256:fd0e65a23971b80be3f5bdeb199c898ac1d99e88237f5a8227c2157c7d7d14fb", riscv64 = "sha256:502a0d95ceea3b314ac07d7a0f72495ecff95726583abc9950a57ce1d12a6173" }
+url = "https://github.com/petitstrawberry/kureha-code/releases/download/v0.1.0-62.1/kureha-code-scarlet-{arch}-v0.1.0-62.1.tar.gz"
+sha256 = { aarch64 = "sha256:e7f42263c1015257f8b49855aa5562191904b9d180e8f4c3a168c70fc45afe0a", riscv64 = "sha256:68f929ac6134997c95b7fb0b22281a321d6fb50a6e5c06de4953054cff283583" }
 format = "tar-gz"
 to = "/"
