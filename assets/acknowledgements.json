@@ -1,6 +1,6 @@
 {
   "generator": "cargo-about",
-  "cargo_lock_sha256": "64dd8b68257957813f82139fc75b44936fd0672721bb9af98ff8bb787a2209eb",
+  "cargo_lock_sha256": "141ec07e0032b2bbff295b3c8f0c132945427e21b1efe846b5eb3d29184f43f8",
   "entries": [
     {
       "name": "ab_glyph",
@@ -1886,7 +1886,7 @@
     },
     {
       "name": "parlance",
-      "version": "0.1.2",
+      "version": "0.1.1",
       "texts": [
         103
       ],
