@@ -2,6 +2,8 @@
 name = "kureha-code"
 version = "0.1.0"
 edition = "2024"
+# The Scarlet toolchain pinned in flake.nix. Cargo then avoids newer packages.
+rust-version = "1.94"
 description = "A cross-platform code editor built with ScarletUI"
 license = "MIT"
 
