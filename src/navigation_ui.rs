@@ -1229,6 +1229,7 @@ impl App {
                 let spawn = thread::Builder::new()
                     .name("kureha-navigation".into())
                     .spawn(move || {
+                        let _wake = kureha_code::pulse::WakeOnDrop;
                         let result = match index {
                             Some(index) => {
                                 WorkerResult::Matches(navigation::quick_open_cancellable(
@@ -1467,14 +1468,11 @@ impl App {
                 if_view!(themes,
                     hstack! {
                         Button::new("Commands").icon(Icon::ArrowLeft).header_style().font_size(12.0)
-                            .text_color(colors.foreground).background_color(Color::TRANSPARENT)
                             .on_click(move || back.show_commands()),
                         Spacer::new(),
                     }.frame(f32::INFINITY, 24.0),
                     VStack::new(())),
-                TextField::new(self.nav.query.clone()).selection_color(colors.selection).placeholder(placeholder).placeholder_color(colors.muted).font_size(13.0)
-                    .text_color(colors.foreground).background_color(colors.elevated)
-                    .border_color(colors.border).focused_border_color(colors.accent).material(self.theme.get().input_material())
+                super::controls::text_field(self.nav.query.clone(), &self.theme.get()).placeholder(placeholder).font_size(13.0)
                     .autofocus(true).on_submit(move || submit.accept_navigation())
                     .on_cancel(move || close.close_navigation()).frame(f32::INFINITY, 32.0),
                 ListView::new(self.nav.rows.clone(), self.nav.selected.clone(), 34.0, move |index, row: Row, selected| {
@@ -1803,8 +1801,8 @@ mod tests {
         assert!(bounds.len() >= 2);
         let row = bounds[1];
         pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-            x: (row.origin.x + 80.0) as i32,
-            y: (row.origin.y + 17.0) as i32,
+            x: row.origin.x + 80.0,
+            y: row.origin.y + 17.0,
         }));
         assert_eq!(app.nav.selected.get(), Some(1));
         assert_eq!(
@@ -2138,9 +2136,9 @@ mod tests {
                     row(pipeline.element_tree().root().unwrap(), Point::ZERO).expect("palette row");
                 assert!(bounds.size.width > 590.0);
                 assert_flat(element);
-                let x = (bounds.origin.x + offset) as i32;
-                let y = (bounds.origin.y + bounds.size.height / 2.0) as i32;
-                let outside = (bounds.origin.x + bounds.size.width + 15.0) as i32;
+                let x = bounds.origin.x + offset;
+                let y = bounds.origin.y + bounds.size.height / 2.0;
+                let outside = bounds.origin.x + bounds.size.width + 15.0;
                 for event in [
                     MouseEvent::Moved { x, y },
                     MouseEvent::ButtonPressed {

@@ -8,6 +8,7 @@ pub mod fonts;
 pub mod git;
 pub mod navigation;
 pub mod project_search;
+pub mod pulse;
 pub mod search;
 pub mod workspace;
 

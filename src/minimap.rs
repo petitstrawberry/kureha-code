@@ -1043,13 +1043,16 @@ mod tests {
             &Event::Mouse(MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
                 click_count: 1,
-                x: 50,
-                y: 2,
+                x: 50.0,
+                y: 2.0,
             }),
             Phase::Target,
         );
         render.handle_event(
-            &Event::Mouse(MouseEvent::Moved { x: -200, y: 2000 }),
+            &Event::Mouse(MouseEvent::Moved {
+                x: -200.0,
+                y: 2000.0,
+            }),
             Phase::Target,
         );
         assert_eq!(
@@ -1057,7 +1060,10 @@ mod tests {
             minimap.content_height() - minimap.viewport(300.0)
         );
         render.handle_event(
-            &Event::Mouse(MouseEvent::Moved { x: 300, y: -2000 }),
+            &Event::Mouse(MouseEvent::Moved {
+                x: 300.0,
+                y: -2000.0,
+            }),
             Phase::Target,
         );
         assert_eq!(state.get().y, 0.0);
@@ -1066,8 +1072,8 @@ mod tests {
             &Event::Mouse(MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
                 click_count: 1,
-                x: 300,
-                y: -2000,
+                x: 300.0,
+                y: -2000.0,
             }),
             Phase::Target,
         );
@@ -1364,20 +1370,20 @@ mod tests {
         assert!(
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
-                x: 50,
-                y: 100,
+                x: 50.0,
+                y: 100.0,
                 click_count: 1,
             }))
         );
         assert_eq!(state.get(), TextViewScroll { x: 17.0, y: 900.0 });
         assert!(pipeline.render().is_some());
-        assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 50, y: 200 })));
+        assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 50.0, y: 200.0 })));
         assert!(state.get().y > 1600.0);
         assert!(
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
-                x: 50,
-                y: 200,
+                x: 50.0,
+                y: 200.0,
                 click_count: 1,
             }))
         );
@@ -1387,8 +1393,8 @@ mod tests {
     fn viewport_drag_keeps_grab_offset_survives_rebuild_and_tracks_outside_bounds() {
         use scarlet_ui::pipeline::RenderingPipeline;
         for (lines, initial, grab_y, moved_y, expected) in [
-            (100, 900.0, 92, 180, 1780.0),
-            (4000, 39900.0, 108, 161, 59850.0),
+            (100, 900.0, 92.0, 180.0, 1780.0),
+            (4000, 39900.0, 108.0, 161.0, 59850.0),
         ] {
             let state = scroll(initial);
             let map = Arc::new(snapshot(
@@ -1413,7 +1419,7 @@ mod tests {
             let press = |y| {
                 Event::Mouse(MouseEvent::ButtonPressed {
                     button: MouseButton::Left,
-                    x: 50,
+                    x: 50.0,
                     y,
                     click_count: 1,
                 })
@@ -1430,10 +1436,16 @@ mod tests {
                 .unwrap()
                 .update(&window());
             pipeline.render();
-            pipeline.handle_event(&Event::Mouse(MouseEvent::Exited { x: -50, y: grab_y }));
-            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: -50, y: moved_y })));
+            pipeline.handle_event(&Event::Mouse(MouseEvent::Exited {
+                x: -50.0,
+                y: grab_y,
+            }));
+            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
+                x: -50.0,
+                y: moved_y
+            })));
             assert!((state.get().y - expected).abs() < 1.0);
-            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: -50, y: 500 })));
+            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: -50.0, y: 500.0 })));
             assert_eq!(
                 state.get(),
                 TextViewScroll {
@@ -1441,15 +1453,18 @@ mod tests {
                     y: lines as f32 * 20.0 - 200.0
                 }
             );
-            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 150, y: -200 })));
+            assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
+                x: 150.0,
+                y: -200.0
+            })));
             assert_eq!(state.get().y, 0.0);
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
-                x: 150,
-                y: -200,
+                x: 150.0,
+                y: -200.0,
                 click_count: 1,
             }));
-            pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 50, y: 200 }));
+            pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 50.0, y: 200.0 }));
             assert_eq!(state.get().y, 0.0, "release outside must end capture");
             pipeline.teardown();
         }

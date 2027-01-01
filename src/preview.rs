@@ -65,7 +65,6 @@ impl App {
                 .header_style()
                 .font_size(11.0)
                 .padding(3.0)
-                .text_color(colors.foreground)
                 .background_color(if zoom == value {
                     colors.selection
                 } else {

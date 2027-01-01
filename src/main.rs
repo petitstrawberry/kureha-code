@@ -21,7 +21,9 @@ use std::{
         mpsc,
     },
     thread,
+    time::Instant,
 };
+mod controls;
 mod editing_ui;
 mod environment_ui;
 mod extension_ui;
@@ -126,6 +128,9 @@ struct Runtime {
     environment: environment_ui::State,
     git: git_ui::State,
     window_drag_requested: bool,
+    pace: kureha_code::pulse::Pace,
+    /// The timer of the next look, and when it is due.
+    next_look: Option<(Instant, TimerHandle)>,
     terminal_return_focus: Option<u64>,
     history: location_history::History,
     markdown: markdown_ui::Previews,
@@ -149,6 +154,8 @@ struct Runtime {
     settings_tab: Option<TabId>,
     deferred_preferences: Option<(kureha_code::theme::Theme, preferences::Preferences)>,
     save_all: Vec<DocumentId>,
+    /// Files and folders dropped on the window, and whether each is a folder.
+    dropped: std::collections::VecDeque<(PathBuf, bool)>,
 }
 
 #[derive(Clone)]
@@ -187,7 +194,8 @@ struct App {
     inactive_caret_rect: State<Rect>,
     tree_rows: State<Vec<Row>>,
     tree_selected: State<Option<usize>>,
-    confirmation: State<String>,
+    /// The document that closing asks about.
+    confirming: State<Option<String>>,
     find_open: State<bool>,
     query: State<String>,
     replacement: State<String>,
@@ -269,7 +277,7 @@ impl App {
             position: State::new(generate_state_id(), String::new()),
             tree_rows: State::initial(generate_state_id()),
             tree_selected: State::initial(generate_state_id()),
-            confirmation: State::new(generate_state_id(), String::new()),
+            confirming: State::new(generate_state_id(), None),
             find_open: State::new(generate_state_id(), false),
             query: State::new(generate_state_id(), String::new()),
             replacement: State::new(generate_state_id(), String::new()),
@@ -292,6 +300,7 @@ impl App {
         for session in self.terminal.sessions() {
             session.terminal.set_palette(theme.terminal_palette());
         }
+        self.settings_ui.sync_font_size(theme.editor_font_size());
         self.theme.set(theme.clone());
         kureha_code::syntax::set_theme(theme);
         self.runtime.lock().unwrap().minimap.clear();
@@ -634,15 +643,18 @@ impl App {
             if self.preview_tab(self.focused_group.get()).is_none() {
                 self.activate_unchecked(id);
             }
-            self.confirmation.set(format!("Save changes to {name}?"));
-            open_window("confirm");
+            self.confirming.set(Some(name));
         } else {
             let close = self.runtime.lock().unwrap().close.take().unwrap();
-            dismiss_window("confirm");
+            self.confirming.set(None);
             if let Some(tab) = close.tab {
                 let id = self.runtime.lock().unwrap().document_for_tab(tab);
                 if let Some(id) = id {
                     self.remove_document(id);
+                }
+                if self.group_id(self.focused_group.get()).is_none() {
+                    // No editor is left to take the keys.
+                    self.workbench_focus.set(true);
                 }
             } else {
                 dismiss_window("main");
@@ -656,7 +668,20 @@ impl App {
             rt.close = None;
             rt.save_all.clear();
         }
-        dismiss_window("confirm");
+        self.confirming.set(None);
+    }
+
+    /// Saves the document that closing asked about. The question comes back if
+    /// it still has unsaved edits; a save that fails ends the closing.
+    fn save_close(&self) {
+        self.save();
+        let started = {
+            let rt = self.runtime.lock().unwrap();
+            rt.job.is_some() || rt.dialog.is_some()
+        };
+        if !started {
+            self.cancel_close();
+        }
     }
 
     fn discard_close(&self) {
@@ -738,6 +763,7 @@ impl App {
             .name("kureha-file".into())
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
+                let _wake = kureha_code::pulse::WakeOnDrop;
                 let _ = sender.send(job());
             }) {
             Ok(_) => {
@@ -904,6 +930,53 @@ impl App {
         });
     }
 
+    /// Opens what was dropped on the window, one after the other.
+    fn open_dropped(&self, paths: Vec<PathBuf>) {
+        let runtime = self.runtime.clone();
+        thread::spawn(move || {
+            let _wake = kureha_code::pulse::WakeOnDrop;
+            let found: Vec<_> = paths
+                .into_iter()
+                .map(|path| {
+                    let folder = path.is_dir();
+                    (path, folder)
+                })
+                .collect();
+            runtime.lock().unwrap().dropped.extend(found);
+        });
+    }
+
+    fn poll_dropped(&self) {
+        if self.blocked() {
+            return;
+        }
+        let next = {
+            let mut rt = self.runtime.lock().unwrap();
+            if rt.job.is_some() {
+                return;
+            }
+            rt.dropped.pop_front()
+        };
+        match next {
+            Some((path, true)) => self.open_folder(path),
+            Some((path, false)) => self.open(path),
+            None => {}
+        }
+    }
+
+    /// Puts `text` on the clipboard, whichever tab is active.
+    fn copy_text(&self, text: String) {
+        let mut rt = self.runtime.lock().unwrap();
+        if rt.clipboard_job.is_some() {
+            return;
+        }
+        if let Some(service) = rt.clipboard.clone() {
+            rt.clipboard_job = Some(ClipboardJob::TextCopy {
+                handle: service.write_text(text),
+            });
+        }
+    }
+
     fn show_folder(&self) {
         self.picker(DialogPurpose::OpenFolder);
     }
@@ -933,6 +1006,7 @@ impl App {
         let started = thread::Builder::new()
             .name("kureha-explorer".into())
             .spawn(move || {
+                let _wake = kureha_code::pulse::WakeOnDrop;
                 let result = (|| {
                     let path = if root {
                         std::fs::canonicalize(requested)?
@@ -1493,13 +1567,13 @@ impl App {
                         }
                     ));
                 }
-                if clean && self.runtime.lock().unwrap().close.is_some() {
+                if self.runtime.lock().unwrap().close.is_some() {
                     self.advance_close();
                 }
                 self.save_next();
             }
             (_, Err(error)) => {
-                self.runtime.lock().unwrap().save_all.clear();
+                self.cancel_close();
                 self.status.set(error);
             }
             _ => self.status.set("Unexpected file operation result".into()),
@@ -1653,11 +1727,10 @@ impl View for App {
 impl Application for App {
     fn scenes(&self) -> impl Scene {
         scenes! {
-            Window::new(self.window_title(), self.content()).scene_key("main")
+            Window::new(self.window_title(), self.content()).scene_key("main").remember_frame("main")
+                .palette(self.theme.get().palette()).panel_style(self.theme.get().popup_style())
                 .decoration(if cfg!(target_os = "macos") { scarlet_ui::platform::WindowDecoration::SYSTEM_OVERLAY } else { scarlet_ui::platform::WindowDecoration::DEFAULT })
                 .app_id(env!("APP_ID")).background_color(self.theme.get().workspace_background()).menu_bar(self.menu()).size(Size::new(1100.0, 760.0)).min_size(Size::new(720.0, 400.0)),
-            Window::new("Unsaved Changes", self.confirmation_view()).scene_key("confirm")
-                .app_id(env!("APP_ID")).open_at_launch(false).size(Size::new(560.0, 240.0)),
         }
     }
 
@@ -1670,9 +1743,6 @@ impl Application for App {
                 Ok(service) => rt.clipboard = Some(service),
                 Err(error) => rt.clipboard_error = Some(error.to_string()),
             }
-        } else if ctx.scene_key.as_str() == "confirm" {
-            // Explicit focus also raises the new surface above the editor on SWS.
-            let _ = window.focus();
         }
     }
 
@@ -1680,6 +1750,7 @@ impl Application for App {
         if ctx.scene_key.as_str() != "main" {
             return;
         }
+        self.look();
         let title = self.window_title();
         let mut rt = self.runtime.lock().unwrap();
         if title != rt.title {
@@ -1694,17 +1765,11 @@ impl Application for App {
     }
 
     fn on_window_close_requested(&mut self, ctx: &WindowContext) -> bool {
-        match ctx.scene_key.as_str() {
-            "main" => {
-                self.request_close(None);
-                false
-            }
-            "confirm" => {
-                self.cancel_close();
-                true
-            }
-            _ => true,
+        if ctx.scene_key.as_str() != "main" {
+            return true;
         }
+        self.request_close(None);
+        false
     }
 
     fn on_clipboard_error(
@@ -1714,8 +1779,12 @@ impl Application for App {
     ) {
         self.status.set(error.to_string());
     }
+}
 
-    fn on_idle(&mut self) {
+impl App {
+    /// Collects what workers finished and starts what is due. Runs in every
+    /// cycle; the application sleeps between them.
+    fn look(&self) {
         self.poll_terminals();
         self.poll_theme_settings();
         if self.runtime.lock().unwrap().settings_tab.is_some() {
@@ -1723,6 +1792,7 @@ impl Application for App {
         }
         self.poll_menu();
         self.poll();
+        self.poll_dropped();
         self.poll_navigation();
         self.poll_project_search();
         self.poll_clipboard();
@@ -1739,6 +1809,23 @@ impl Application for App {
         if kureha_code::syntax::poll() {
             self.syntax_revision
                 .update(|revision| *revision = revision.wrapping_add(1));
+        }
+        self.schedule_look();
+    }
+
+    /// Comes back in time for hover delays, debounced requests and files
+    /// changed on disk, which nothing else announces.
+    fn schedule_look(&self) {
+        let mut rt = self.runtime.lock().unwrap();
+        let now = Instant::now();
+        let wait = rt.pace.next();
+        // Starting a timer asks for a cycle, so keep one that is soon enough.
+        if rt
+            .next_look
+            .as_ref()
+            .is_none_or(|(due, _)| *due <= now || *due > now + wait)
+        {
+            rt.next_look = Some((now + wait, after(wait, || {})));
         }
     }
 }

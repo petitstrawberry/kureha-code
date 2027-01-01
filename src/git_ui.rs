@@ -2,6 +2,7 @@
 //! change marks in the explorer, the Git sidebar (staged and unstaged changes,
 //! the commit message) and diff tabs. Repositories are read on the Git worker;
 //! stages and commits run in order on the Git writer.
+use super::controls::icon_button;
 use super::*;
 use kureha_code::{
     explorer::Row,
@@ -445,11 +446,22 @@ impl App {
             .set(Some((snapshot.workdir.clone(), entry)));
     }
 
-    fn confirm_git_discard(&self) {
-        let Some((workdir, entry)) = self.git_panel.discard.get() else {
-            return;
-        };
-        self.git_panel.discard.set(None);
+    /// The file whose changes the workbench asks about before discarding them.
+    pub(super) fn git_discard(&self) -> Ui<Option<(PathBuf, Entry)>> {
+        self.git_panel.discard.clone()
+    }
+
+    pub(super) fn confirm_discard(&self, target: (PathBuf, Entry)) -> Alert {
+        let app = self.clone();
+        Alert::new(format!("Discard changes to {}?", target.1.path.display()))
+            .message("Staged changes are kept. This cannot be undone.")
+            .button(AlertButton::cancel("Cancel"))
+            .button(AlertButton::destructive("Discard Changes", move || {
+                app.discard_git_changes(target.clone())
+            }))
+    }
+
+    fn discard_git_changes(&self, (workdir, entry): (PathBuf, Entry)) {
         let rt = self.runtime.lock().unwrap();
         if rt.git.pending != 0
             || rt
@@ -682,6 +694,7 @@ impl App {
                 .name("kureha-git-diff".into())
                 .stack_size(2 * 1024 * 1024)
                 .spawn(move || {
+                    let _wake = kureha_code::pulse::WakeOnDrop;
                     let _ = sender.send((tab, request, diff::read(&workdir, &path, side)));
                 });
             if let Err(e) = spawned {
@@ -774,35 +787,16 @@ impl App {
                 None => (self.git_status.get(), String::new(), false),
             }
         };
-        let clicked = |event: &Event| {
-            matches!(
-                event,
-                Event::Mouse(scarlet_ui::event::MouseEvent::ButtonPressed {
-                    button: scarlet_ui::event::MouseButton::Left,
-                    ..
-                })
-            )
-        };
         let picker = self.clone();
         let sidebar = self.clone();
         hstack! {
             Text::new(branch).font_size(11.0).color(colors.foreground)
-                .on_event(move |event| {
-                    if clicked(event) {
-                        if repository { picker.show_branch_picker() } else { picker.show_git() }
-                        return true;
-                    }
-                    false
-                }),
+                .on_click(move || if repository { picker.show_branch_picker() } else { picker.show_git() })
+                .help(if repository { "Switch Branch" } else { "Source Control" }),
             if_view!(!changes.is_empty(),
                 Text::new(changes).font_size(11.0).color(colors.muted)
-                    .on_event(move |event| {
-                        if clicked(event) {
-                            sidebar.show_git();
-                            return true;
-                        }
-                        false
-                    }),
+                    .on_click(move || sidebar.show_git())
+                    .help("Show Changes"),
                 VStack::new(())),
         }
         .spacing(10.0)
@@ -826,6 +820,7 @@ impl App {
         let branches = self.clone();
 
         let rows = self.clone();
+        let activate = self.clone();
         let focus = self.git_panel.clone();
         let message_focus = self.git_panel.clone();
         let staged = snapshot.as_ref().map_or(0, |s| s.staged.len());
@@ -840,9 +835,6 @@ impl App {
         } else {
             String::new()
         };
-        self.nav
-            .row_inputs
-            .retain("git:", self.git_panel.rows.get().iter().map(GitRow::key));
         let empty = unavailable.unwrap_or_else(|| match self.git_status.get() {
             status if status.starts_with("Git: ") => status,
             _ if self.runtime.lock().unwrap().explorer.root.is_none() => "No folder open".into(),
@@ -851,31 +843,15 @@ impl App {
         let header = hstack! {
             Text::new("Source Control").font_size(13.0).color(colors.foreground),
             Spacer::new(),
-            Button::icon_only(Icon::Refresh).header_style().text_color(colors.foreground)
-                .background_color(Color::TRANSPARENT).padding(5.0)
-                .on_click(move || refresh.refresh_git()),
+            icon_button(Icon::Refresh, "Refresh", "", true, move || refresh.refresh_git()),
         }
         .spacing(2.0);
-        let discard = self.clone();
-        let cancel_discard = self.git_panel.discard.clone();
-        let discard_target = self
-            .git_panel
-            .discard
-            .get()
-            .filter(|(root, _)| snapshot.as_ref().is_some_and(|s| &s.workdir == root));
-        let discard_label = discard_target.as_ref().map_or(String::new(), |(_, entry)| {
-            format!(
-                "Discard changes to {}? Staged changes are kept.",
-                entry.path.display()
-            )
-        });
         let row_theme = theme.clone();
         let body = if_view!(snapshot.is_some(),
             vstack! {
                 Button::new(head).header_style()
                     .icon(Icon::ChevronDown).icon_size(IconSize::Small)
-                    .font_size(12.0).padding(4.0).text_color(colors.foreground)
-                    .background_color(Color::TRANSPARENT)
+                    .font_size(12.0).padding(4.0)
                     .on_click(move || branches.show_branch_picker()),
                 TextView::new(self.git_panel.message.clone(), self.git_panel.message_selection.clone())
                     .placeholder(if cfg!(target_os = "macos") {
@@ -884,10 +860,8 @@ impl App {
                         "Message (Ctrl+Enter to commit)"
                     })
                     .font_size(13.0).padding(6.0)
-                    .background(colors.elevated).text_color(colors.foreground)
-                    .placeholder_color(colors.muted).border_color(colors.border)
-                    .focused_border_color(colors.accent)
                     .material(theme.input_material())
+                    .focused_border_color(SystemColor::Primary)
                     .wrap_mode(scarlet_ui::views::WrapMode::Soft)
                     .autofocus(self.git_wants_focus() && self.git_panel.focus_message.get())
                     .frame(f32::INFINITY, 76.0)
@@ -899,7 +873,7 @@ impl App {
                     }),
                 Button::new(if staged == 0 { "Commit (nothing staged)".to_string() } else { format!("Commit {staged} staged") })
                     .icon(Icon::Check).icon_size(IconSize::Small)
-                    .font_size(12.0).text_color(colors.foreground).material(theme.input_material())
+                    .font_size(12.0).material(theme.input_material())
                     .enabled(staged > 0 && pending == 0)
                     .on_click(move || commit.git_commit())
                     .frame(f32::INFINITY, 28.0),
@@ -909,18 +883,17 @@ impl App {
                 if_view!(!notice.is_empty(),
                     Text::new(notice).font_size(11.0).color(colors.error).line_limit(None),
                     VStack::new(())),
-                if_view!(discard_target.is_some(),
-                    vstack! {
-                        Text::new(discard_label).font_size(12.0).color(colors.foreground).line_limit(None),
-                        hstack! {
-                            Button::new("Cancel").font_size(12.0).on_click(move || cancel_discard.set(None)),
-                            Button::new("Discard Changes").font_size(12.0).text_color(colors.error).enabled(pending == 0).on_click(move || discard.confirm_git_discard()),
-                        }.spacing(8.0),
-                    }.spacing(8.0).padding(10.0).background(colors.elevated),
-                    VStack::new(())),
                 ListView::new(self.git_panel.rows.clone(), self.git_panel.selected.clone(), 27.0, move |index, row: GitRow, selected| {
                     rows.git_row(row, selected == Some(index), &row_theme)
                 }).item_key(|row| row.key().into())
+                  .keyboard_selection(true)
+                  .on_activate(move |index| {
+                      if let Some(GitRow::File { entry, staged }) = activate.git_panel.rows.get().get(index)
+                          && !entry.folder
+                      {
+                          activate.open_git_diff(entry, *staged);
+                      }
+                  })
                   .frame(f32::INFINITY, f32::INFINITY),
             }.alignment(Alignment::Leading).spacing(8.0),
             vstack! {
@@ -965,7 +938,6 @@ impl App {
         let colors = theme.colors();
         let action = self.clone();
         let open = self.clone();
-        let input = self.nav.row_inputs.get(format!("git:{}", row.key()));
         match row {
             GitRow::Header { staged, count } => {
                 let entries: Vec<Entry> = {
@@ -988,8 +960,7 @@ impl App {
                             .font_size(11.0).color(colors.muted),
                         Spacer::new(),
                         Button::new(if staged { "Unstage All" } else { "Stage All" }).header_style()
-                            .font_size(11.0).padding(4.0).text_color(colors.foreground)
-                            .background_color(Color::TRANSPARENT)
+                            .font_size(11.0).padding(4.0)
                             .on_click(move || action.git_stage(entries.clone(), staged)),
                     }
                     .spacing(4.0)
@@ -1027,6 +998,8 @@ impl App {
                 };
                 let target = entry.clone();
                 let stage = entry.clone();
+                let add = self.clone();
+                let add_entry = entry.clone();
                 let discard = self.clone();
                 let discardable = !staged
                     && !entry.folder
@@ -1035,7 +1008,7 @@ impl App {
                 Either::B(
                     hstack! {
                         // One flat row, so the name and folder shorten before the letter.
-                        super::ui::list_row(hstack! {
+                        super::ui::list_item(hstack! {
                             Spacer::new().frame(4.0, 1.0),
                             icon.view(),
                             Spacer::new().frame(6.0, 1.0),
@@ -1047,20 +1020,15 @@ impl App {
                             Text::new(entry.change.letter()).font_size(11.0).color(color)
                                 .padding_insets(EdgeInsets::new(0.0, 0.0, 6.0, 0.0)),
                         }.spacing(0.0).frame(f32::INFINITY, 27.0).clip(),
-                        input, selected, !entry.folder, colors,
+                        selected, !entry.folder, colors,
                         move || open.open_git_diff(&target, staged)),
                         if_view!(discardable,
-                            Button::new("↶").header_style().font_size(15.0).padding(4.0)
-                                .text_color(colors.foreground).background_color(Color::TRANSPARENT)
-                                .enabled(!self.git_panel.busy.get())
-                                .on_click(move || discard.request_git_discard(discard_entry.clone()))
-                                .frame(26.0, 27.0),
+                            icon_button(Icon::ArrowBackUp, "Discard Changes…", "", !self.git_panel.busy.get(),
+                                move || discard.request_git_discard(discard_entry.clone())).frame(26.0, 27.0),
                             VStack::new(())),
-                        Button::new(if staged { "−" } else { "+" }).header_style()
-                            .font_size(13.0).padding(4.0).text_color(colors.foreground)
-                            .background_color(Color::TRANSPARENT)
-                            .on_click(move || action.git_stage(vec![stage.clone()], staged))
-                            .frame(26.0, 27.0),
+                        if_view!(staged,
+                            icon_button(Icon::Minus, "Unstage", "", true, move || action.git_stage(vec![stage.clone()], true)).frame(26.0, 27.0),
+                            icon_button(Icon::Plus, "Stage", "", true, move || add.git_stage(vec![add_entry.clone()], false)).frame(26.0, 27.0)),
                     }
                     .spacing(2.0)
                     .frame(f32::INFINITY, 27.0),
@@ -1313,6 +1281,12 @@ mod tests {
 
     #[test]
     fn discard_requires_confirmation_preserves_dirty_buffers_and_reloads_clean_documents() {
+        // What the alert does: it is gone before its button acts.
+        let discard = |app: &App| {
+            let target = app.git_panel.discard.get().unwrap();
+            app.git_panel.discard.set(None);
+            app.discard_git_changes(target);
+        };
         let dir =
             std::env::temp_dir().join(format!("kureha-git-discard-ui-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1348,7 +1322,6 @@ mod tests {
             "changed\n"
         );
         app.git_panel.discard.set(None);
-        app.confirm_git_discard();
         assert_eq!(
             std::fs::read_to_string(dir.join("file.txt")).unwrap(),
             "changed\n"
@@ -1376,7 +1349,7 @@ mod tests {
             },
         );
         app.request_git_discard(entry.clone());
-        app.confirm_git_discard();
+        discard(&app);
         assert!(app.git_panel.notice.get().contains("unsaved"));
         assert_eq!(
             std::fs::read_to_string(dir.join("file.txt")).unwrap(),
@@ -1384,7 +1357,7 @@ mod tests {
         );
         app.undo(false);
         app.request_git_discard(entry);
-        app.confirm_git_discard();
+        discard(&app);
         wait(&app, "discard reloads editor", |app| {
             app.runtime
                 .lock()

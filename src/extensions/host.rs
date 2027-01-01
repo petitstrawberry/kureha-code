@@ -372,6 +372,7 @@ impl Host {
                     if outbox.send(lane.handle(request)).is_err() {
                         break;
                     }
+                    crate::pulse::wake();
                 }
             })
             .map_err(|e| format!("Cannot start the worker for {extension}: {e}"))?;

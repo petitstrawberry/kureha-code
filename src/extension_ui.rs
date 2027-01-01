@@ -1878,7 +1878,7 @@ pub(super) mod tests {
         );
         pipeline.layout_initial();
         // Click into the editor text so it has keyboard focus.
-        let (x, y) = (700, 140);
+        let (x, y) = (700.0, 140.0);
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
             button: MouseButton::Left,
             click_count: 1,

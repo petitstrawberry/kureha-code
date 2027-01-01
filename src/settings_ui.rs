@@ -13,12 +13,12 @@ pub(super) struct Settings {
     inline_type_hints: State<bool>,
     insert_spaces: State<bool>,
     tab_size: State<usize>,
+    font_size: State<f32>,
     license: State<usize>,
     query: State<String>,
     rows: State<Vec<usize>>,
     selected_row: State<Option<usize>>,
     last_query: Arc<Mutex<Option<String>>>,
-    row_inputs: ui::RowInputs,
     license_text: State<String>,
     document: State<Arc<kureha_code::markdown::Document>>,
     position: Arc<Mutex<crate::markdown_view::PreviewPosition>>,
@@ -35,13 +35,13 @@ impl Settings {
             active_block_guide: state(false),
             inline_type_hints: state(false),
             insert_spaces: state(true),
-            tab_size: state(3),
+            tab_size: state(4),
+            font_size: state(14.0),
             license: state(0),
             query: state(String::new()),
             rows: state(Vec::new()),
             selected_row: state(None),
             last_query: Default::default(),
-            row_inputs: Default::default(),
             license_text: state(String::new()),
             document: state(Arc::new(Default::default())),
             position: Arc::new(Mutex::new(Default::default())),
@@ -72,12 +72,18 @@ impl Settings {
         if self.insert_spaces.get() != preferences.insert_spaces {
             self.insert_spaces.set(preferences.insert_spaces);
         }
-        if self.tab_size.get() != preferences.tab_size - 1 {
-            self.tab_size.set(preferences.tab_size - 1);
+        if self.tab_size.get() != preferences.tab_size {
+            self.tab_size.set(preferences.tab_size);
         }
         let mode = usize::from(!preferences.wrap_at_words);
         if self.wrap_mode.get() != mode {
             self.wrap_mode.set(mode);
+        }
+    }
+
+    pub(super) fn sync_font_size(&self, size: f32) {
+        if self.font_size.get() != size {
+            self.font_size.set(size);
         }
     }
 
@@ -96,8 +102,6 @@ impl Settings {
             .collect();
         self.selected_row
             .set(rows.iter().position(|id| *id == self.license.get()));
-        self.row_inputs
-            .retain("license:", rows.iter().map(ToString::to_string));
         self.rows.set(rows);
         *previous = Some(query);
     }
@@ -278,17 +282,6 @@ impl App {
             self.settings_ui.page.clone(),
         )
         .tab_bar_placement(scarlet_ui::views::TabBarPlacement::Top)
-        .material(self.theme.get().input_material())
-        .style(scarlet_ui::views::TabStyle {
-            background_color: colors.background,
-            selected_color: colors.selection,
-            hover_color: colors.selection.with_opacity(0.35),
-            border_color: Color::TRANSPARENT,
-            text_color: colors.foreground,
-            selected_text_color: colors.foreground,
-            indicator_color: Color::TRANSPARENT,
-            indicator_height: 0.0,
-        })
         .font_size(13.0)
         .padding_insets(EdgeInsets::new(0.0, 16.0, 0.0, 0.0))
         .frame(f32::INFINITY, f32::INFINITY)
@@ -312,8 +305,7 @@ impl App {
         let code_app = self.clone();
         let follow = self.clone();
         let custom = self.clone();
-        let smaller = self.clone();
-        let larger = self.clone();
+        let font_app = self.clone();
         let reset_size = self.clone();
         let minimap_app = self.clone();
         let wrap_app = self.clone();
@@ -324,42 +316,34 @@ impl App {
         let hints_app = self.clone();
         let file_app = self.clone();
         let custom_app = self.clone();
-        let button = |label: String| {
-            Button::new(label)
-                .header_style()
-                .text_color(colors.foreground)
-                .background_color(colors.selection)
-                .font_size(13.0)
-        };
         let label = |text: &str| Text::new(text).font_size(13.0).color(colors.muted);
-        let size = theme.editor_font_size();
         let spaces_app = self.clone();
         let tab_size_app = self.clone();
         ScrollView::new(vstack! {
             vstack! {
                 label("Color theme"),
                 hstack! {
-                button(theme.name().into()).on_click(move || color_app.show_theme_picker(false)),
-                Button::new("Use Custom Theme").header_style().text_color(colors.muted).background_color(Color::TRANSPARENT)
+                Button::new(theme.name()).icon(Icon::Palette).font_size(13.0).on_click(move || color_app.show_theme_picker(false)),
+                Button::new("Use Custom Theme").header_style().text_color(colors.muted)
                     .enabled(preferences.color_theme.is_some()).on_click(move || custom.change_preferences(Change::Color(None))),
                 }.spacing(12.0),
             }.alignment(Alignment::Leading).spacing(6.0),
             vstack! {
                 label("Code & terminal"),
                 hstack! {
-                button(preferences.code_theme.clone().unwrap_or_else(|| "Follow color theme".into()))
+                Button::new(preferences.code_theme.clone().unwrap_or_else(|| "Follow color theme".into())).icon(Icon::Palette).font_size(13.0)
                     .on_click(move || code_app.show_theme_picker(true)),
-                Button::new("Reset").header_style().text_color(colors.muted).background_color(Color::TRANSPARENT)
+                Button::new("Reset").header_style().text_color(colors.muted)
                     .enabled(preferences.code_theme.is_some()).on_click(move || follow.change_preferences(Change::Code(None))),
                 }.spacing(12.0),
             }.alignment(Alignment::Leading).spacing(6.0),
             vstack! {
                 label("Code font size"),
                 hstack! {
-                button("−".into()).on_click(move || smaller.change_preferences(Change::FontSize(Some((size-1.0).max(8.0))))),
-                Text::new(format!("{size} px")).font_size(13.0).color(colors.foreground),
-                button("+".into()).on_click(move || larger.change_preferences(Change::FontSize(Some((size+1.0).min(48.0))))),
-                Button::new("Reset").header_style().text_color(colors.muted).background_color(Color::TRANSPARENT)
+                Stepper::new(self.settings_ui.font_size.clone()).range(8.0..=48.0).step(1.0)
+                    .label(|size| format!("{size} px"))
+                    .on_change(move |size| font_app.change_preferences(Change::FontSize(Some(size)))),
+                Button::new("Reset").header_style().text_color(colors.muted)
                     .enabled(preferences.font_size.is_some()).on_click(move || reset_size.change_preferences(Change::FontSize(None))),
                 }.spacing(12.0),
             }.alignment(Alignment::Leading).spacing(6.0),
@@ -368,8 +352,10 @@ impl App {
                 hstack! {
                     Toggle::new(self.settings_ui.word_wrap.clone())
                         .on_change(move |enabled| wrap_app.change_preferences(Change::WordWrap(enabled))),
-                    Select::new(vec!["Word boundaries".into(), "Characters".into()], self.settings_ui.wrap_mode.clone())
-                        .width(190.0)
+                    Picker::new(self.settings_ui.wrap_mode.clone())
+                        .options([(0, "Word boundaries"), (1, "Characters")])
+                        .style(PickerStyle::Segmented)
+                        .label("Wrap at")
                         .enabled(preferences.word_wrap)
                         .on_change(move |mode| wrap_mode_app.change_preferences(Change::WrapAtWords(mode == 0))),
                 }.spacing(12.0),
@@ -410,16 +396,16 @@ impl App {
                 Toggle::new(self.settings_ui.insert_spaces.clone())
                     .on_change(move |enabled| spaces_app.change_preferences(Change::InsertSpaces(enabled))),
                 label("Indent size"),
-                Select::new((1..=8).map(|n| format!("{n} spaces")).collect(), self.settings_ui.tab_size.clone())
-                    .width(150.0)
-                    .on_change(move |index| tab_size_app.change_preferences(Change::TabSize(index + 1))),
+                Stepper::new(self.settings_ui.tab_size.clone()).range(1..=8)
+                    .label(|size| if size == 1 { "1 space".into() } else { format!("{size} spaces") })
+                    .on_change(move |size| tab_size_app.change_preferences(Change::TabSize(size))),
                 label("Applies to typing and indentation commands; existing text is unchanged."),
             }.alignment(Alignment::Leading).spacing(6.0),
             }.alignment(Alignment::Leading).spacing(16.0),
             hstack! {
-                Button::new("Open Settings File…").header_style().text_color(colors.accent).background_color(Color::TRANSPARENT)
+                Button::new("Open Settings File…").header_style().text_color(colors.accent)
                     .on_click(move || file_app.open_preferences_file()),
-                Button::new("Edit Custom Theme…").header_style().text_color(colors.accent).background_color(Color::TRANSPARENT)
+                Button::new("Edit Custom Theme…").header_style().text_color(colors.accent)
                     .on_click(move || custom_app.open_theme_settings()),
             }.spacing(8.0),
         }.alignment(Alignment::Leading).spacing(16.0).padding(20.0)).frame(f32::INFINITY, f32::INFINITY)
@@ -429,6 +415,7 @@ impl App {
         let colors = self.theme.get().colors();
         let rows = self.settings_ui.clone();
         let submit = self.settings_ui.clone();
+        let activate = self.settings_ui.clone();
         let copy = self.clone();
         let list = ListView::new(
             self.settings_ui.rows.clone(),
@@ -437,7 +424,7 @@ impl App {
             move |index, id, selected| {
                 let select = rows.clone();
                 let chosen = selected == Some(index);
-                ui::list_row(
+                ui::list_item(
                     license_row_label(
                         acknowledgements()[id].0.clone(),
                         if chosen {
@@ -446,7 +433,6 @@ impl App {
                             colors.foreground
                         },
                     ),
-                    rows.row_inputs.get(format!("license:{id}")),
                     chosen,
                     true,
                     colors,
@@ -455,12 +441,16 @@ impl App {
             },
         )
         .item_key(|id| (*id as u64).into())
+        .keyboard_selection(true)
+        .on_activate(move |index| {
+            if let Some(id) = activate.rows.get().get(index) {
+                activate.show_license(*id);
+            }
+        })
         .frame(f32::INFINITY, f32::INFINITY);
         let browser = vstack! {
-            TextField::new(self.settings_ui.query.clone()).selection_color(colors.selection).placeholder("Search")
-                .font_size(13.0).text_color(colors.foreground).placeholder_color(colors.muted)
-                .background_color(colors.elevated).border_color(colors.border).focused_border_color(colors.accent)
-                .material(self.theme.get().input_material()).on_submit(move || {
+            super::controls::text_field(self.settings_ui.query.clone(), &self.theme.get()).placeholder("Search").font_size(13.0)
+                .on_submit(move || {
                     submit.refresh_license_list();
                     if let Some(id) = submit.rows.get().first().copied() { submit.show_license(id); }
                 }).frame(f32::INFINITY, 32.0),
@@ -482,15 +472,13 @@ impl App {
         let detail = vstack! {
             hstack! {
                 Spacer::new(),
-                Button::new("Copy").header_style().text_color(colors.foreground).background_color(colors.selection).on_click(move || {
-                    if let Some(service)=copy.clipboard_service() {
-                        let handle=service.write_text(copy.settings_ui.license_text.get());
-                        copy.runtime.lock().unwrap().clipboard_job=Some(ClipboardJob::TextCopy {handle});
-                    }
-                }),
+                Button::new("Copy").icon(Icon::Copy).font_size(13.0)
+                    .on_click(move || copy.copy_text(copy.settings_ui.license_text.get())),
             },
             text,
-        }.spacing(8.0).frame(f32::INFINITY,f32::INFINITY);
+        }
+        .spacing(8.0)
+        .frame(f32::INFINITY, f32::INFINITY);
         SplitView::new(browser, detail)
             .fraction(0.32)
             .min_first(140.0)
@@ -553,7 +541,7 @@ mod tests {
         // Word wrap, format on save, minimap, indent backgrounds, active guide.
         assert_eq!(points.len(), 7);
         for (index, point) in points.iter().enumerate() {
-            let (x, y) = (point.x as i32, point.y as i32);
+            let (x, y) = (point.x, point.y);
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
                 click_count: 1,
@@ -909,14 +897,14 @@ mod tests {
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
             button: MouseButton::Left,
             click_count: 1,
-            x: 800,
-            y: 260,
+            x: 800.0,
+            y: 260.0,
         }));
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
             button: MouseButton::Left,
             click_count: 1,
-            x: 800,
-            y: 260,
+            x: 800.0,
+            y: 260.0,
         }));
         pipeline.handle_event(&Event::Keyboard(KeyEvent::Char { c: 'X' }));
         pipeline.handle_event(&Event::TextInputCommit {

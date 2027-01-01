@@ -1,4 +1,5 @@
 //! Shell sessions survive moves between the bottom panel and editor groups.
+use super::controls::icon_button;
 use super::*;
 use kureha_code::terminal::Terminal;
 use scarlet_ui::event::{MouseButton, MouseEvent};
@@ -574,10 +575,9 @@ impl App {
             if active_id == Some(id) { selected = (width, width + 132.0); } width += 136.0;
             let surface = Surface::section(hstack! {
                 Button::new(format!("{shell} {id}")).header_style().icon(Icon::Terminal).font_size(12.0).padding(5.0)
-                    .text_color(colors.foreground).background_color(Color::TRANSPARENT)
                     .on_click(move || select.terminal.select(id)).frame(104.0, 30.0),
-                Button::new("×").header_style().padding(4.0).text_color(colors.muted).background_color(Color::TRANSPARENT)
-                    .on_click(move || { if !close.terminal.close(id) { close.hide_panel(); } }).frame(28.0, 30.0),
+                icon_button(Icon::X, "Close Terminal", "", true,
+                    move || { if !close.terminal.close(id) { close.hide_panel(); } }).frame(28.0, 30.0),
             }.spacing(0.0)).corner_radius(9.0).clip_content(true);
             self.tab_region(if Some(id) == active_id { surface.surface_style(theme.tab_style()) }
             else { surface.fill(Color::TRANSPARENT) }, tab_drag::RegionId::Session(id)).key(id)
@@ -603,10 +603,8 @@ impl App {
             hstack! {
                 ScrollView::new(HStack::new(super::ui::ViewCollection(sessions)).spacing(4.0)).horizontal()
                     .content_size(width, 30.0).scroll_to_horizontal_range(selected.0, selected.1).frame(f32::INFINITY, 32.0),
-                Button::icon_only(Icon::Plus).header_style().text_color(colors.foreground).background_color(Color::TRANSPARENT)
-                    .on_click(move || new.new_terminal()).frame(28.0, 30.0),
-                Button::new("×").header_style().text_color(colors.foreground).background_color(Color::TRANSPARENT)
-                    .on_click(move || hide.hide_panel()).frame(28.0, 30.0),
+                icon_button(Icon::Plus, "New Terminal", "Ctrl+Shift+`", true, move || new.new_terminal()).frame(28.0, 30.0),
+                icon_button(Icon::X, "Hide Panel", "Ctrl+J", true, move || hide.hide_panel()).frame(28.0, 30.0),
             }.spacing(4.0).padding_insets(EdgeInsets::new(10.0, 8.0, 8.0, 6.0)),
             Surface::section(body.padding(10.0).background(background)).fill(background).corner_radius(12.0).clip_content(true)
                 .frame(f32::INFINITY, f32::INFINITY).padding_insets(EdgeInsets::new(6.0, 0.0, 6.0, 6.0))

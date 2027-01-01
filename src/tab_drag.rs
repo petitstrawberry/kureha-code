@@ -168,7 +168,7 @@ impl App {
             .get(&RegionId::Root)
             .copied()
             .unwrap_or(Rect::zero());
-        let point = |x, y| Point::new(x as f32 + root.origin.x, y as f32 + root.origin.y);
+        let point = |x, y| Point::new(x + root.origin.x, y + root.origin.y);
         match event {
             Event::Mouse(MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
@@ -721,11 +721,7 @@ impl ElementRenderObject for RegionRenderer {
                 ..
             }) = event
             {
-                if *x >= 0
-                    && (*x as f32) < self.size.width - 28.0
-                    && *y >= 0
-                    && (*y as f32) < self.size.height
-                {
+                if *x >= 0.0 && *x < self.size.width - 28.0 && *y >= 0.0 && *y < self.size.height {
                     let mut model = self.state.0.lock().unwrap();
                     if let Some(start) = model.press.take() {
                         model.gesture = Some(Gesture {
@@ -751,11 +747,7 @@ impl ElementRenderObject for RegionRenderer {
             ..
         }) = event
         {
-            if *x >= 0
-                && (*x as f32) < self.size.width - 28.0
-                && *y >= 0
-                && (*y as f32) < self.size.height
-            {
+            if *x >= 0.0 && *x < self.size.width - 28.0 && *y >= 0.0 && *y < self.size.height {
                 let mut model = self.state.0.lock().unwrap();
                 if let Some(start) = model.press.take() {
                     model.gesture = Some(Gesture {
@@ -1003,18 +995,18 @@ mod tests {
             let tab = geometry[&RegionId::Tab(1, id)];
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
-                x: (tab.origin.x + 25.0) as i32,
-                y: (tab.origin.y + 15.0) as i32,
+                x: tab.origin.x + 25.0,
+                y: tab.origin.y + 15.0,
                 click_count: 1,
             }));
             pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-                x: point.x as i32,
-                y: point.y as i32,
+                x: point.x,
+                y: point.y,
             }));
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
-                x: point.x as i32,
-                y: point.y as i32,
+                x: point.x,
+                y: point.y,
                 click_count: 1,
             }));
             assert_eq!(app.document_id(), id);
@@ -1108,18 +1100,15 @@ mod tests {
         let drag = |pipeline: &mut RenderingPipeline, from: Rect, to: Point| {
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
-                x: (from.origin.x + 25.0) as i32,
-                y: (from.origin.y + 15.0) as i32,
+                x: from.origin.x + 25.0,
+                y: from.origin.y + 15.0,
                 click_count: 1,
             }));
-            pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-                x: to.x as i32,
-                y: to.y as i32,
-            }));
+            pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: to.x, y: to.y }));
             pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
-                x: to.x as i32,
-                y: to.y as i32,
+                x: to.x,
+                y: to.y,
                 click_count: 1,
             }));
         };
@@ -1247,15 +1236,15 @@ mod tests {
             Event::Mouse(if pressed {
                 MouseEvent::ButtonPressed {
                     button: MouseButton::Left,
-                    x: p.x as i32,
-                    y: p.y as i32,
+                    x: p.x,
+                    y: p.y,
                     click_count: 1,
                 }
             } else {
                 MouseEvent::ButtonReleased {
                     button: MouseButton::Left,
-                    x: p.x as i32,
-                    y: p.y as i32,
+                    x: p.x,
+                    y: p.y,
                     click_count: 1,
                 }
             })
@@ -1288,8 +1277,8 @@ mod tests {
             group.origin.y + 180.0,
         );
         assert!(pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-            x: drop.x as i32,
-            y: drop.y as i32
+            x: drop.x,
+            y: drop.y
         })));
         pipeline
             .element_tree_mut()
@@ -1320,8 +1309,8 @@ mod tests {
             group.origin.y + 160.0,
         );
         pipeline.handle_event(&Event::Mouse(MouseEvent::Moved {
-            x: drop.x as i32,
-            y: drop.y as i32,
+            x: drop.x,
+            y: drop.y,
         }));
         assert!(pipeline.handle_event(&mouse(false, drop)));
         assert!(app.panes.get().get(1).copied().flatten().is_none());
@@ -1340,7 +1329,7 @@ mod tests {
         let tab = rect(&pipeline, RegionId::Tab(0, second));
         let start = Point::new(tab.origin.x + 30.0, tab.origin.y + 15.0);
         pipeline.handle_event(&mouse(true, start));
-        pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 2, y: 200 }));
+        pipeline.handle_event(&Event::Mouse(MouseEvent::Moved { x: 2.0, y: 200.0 }));
         pipeline.handle_event(&mouse(false, Point::new(2.0, 200.0)));
         assert_eq!(app.runtime.lock().unwrap().group_tabs, before);
         pipeline.handle_event(&mouse(true, start));

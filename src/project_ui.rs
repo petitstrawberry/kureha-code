@@ -1,6 +1,7 @@
 //! Project search owns its worker and immutable result snapshots. Replacement
 //! prepares edits off-thread, then preflights every source before changing any
 //! document. Disk writes remain the ordinary, conflict-checked Save operation.
+use super::controls::{icon_button, option_button};
 use super::*;
 use kureha_code::{
     navigation,
@@ -216,6 +217,7 @@ impl App {
         match thread::Builder::new()
             .name("kureha-project-search".into())
             .spawn(move || {
+                let _wake = kureha_code::pulse::WakeOnDrop;
                 let _ = sender.send(work(&stopped));
             }) {
             Ok(_) => {
@@ -720,6 +722,7 @@ impl App {
         let close = self.project.clone();
         let open_folder = self.clone();
         let rows = self.clone();
+        let activate = self.clone();
         let focus = self.project.clone();
         let replacement_focus = self.project.clone();
         let busy = self.project.busy.get();
@@ -738,71 +741,53 @@ impl App {
                         && found.results.sources.len() <= project_search::MAX_REPLACE_FILES
                         && self.project_context_current(&found.context)
                 });
-        let option = |label: &'static str, state: State<bool>| {
-            let selected = state.get();
-            Button::new(label)
-                .header_style()
-                .font_size(12.0)
-                .padding(5.0)
-                .text_color(colors.foreground)
-                .background_color(if selected {
-                    colors.selection
-                } else {
-                    Color::TRANSPARENT
-                })
-                .on_click(move || state.update(|value| *value = !*value))
+        let option = |label: &'static str, name: &'static str, state: State<bool>| {
+            option_button(label, name, state.get(), colors.selection, move || {
+                state.update(|value| *value = !*value)
+            })
         };
         vstack! {
             hstack! {
                 Text::new("Search").font_size(13.0).color(colors.foreground),
                 Spacer::new(),
-                Button::new("×").header_style().font_size(13.0).padding(4.0)
-                    .text_color(colors.foreground).background_color(Color::TRANSPARENT).on_click(move || close.close()),
+                icon_button(Icon::X, "Close Search", "Esc", true, move || close.close()),
             }.spacing(4.0),
-            TextField::new(self.project.query.clone()).selection_color(colors.selection).font_size(13.0).padding(5.0)
-                .background_color(colors.elevated).text_color(colors.foreground).placeholder_color(colors.muted).border_color(colors.border).focused_border_color(colors.accent).material(self.theme.get().input_material())
+            super::controls::text_field(self.project.query.clone(), &self.theme.get()).font_size(13.0).padding(5.0)
                 .placeholder("Search in files").autofocus(self.project.focus_query.get()).on_submit(move || submit.search_project()).frame(f32::INFINITY, 28.0),
             hstack! {
-                option("Aa", self.project.match_case.clone()),
-                option("Word", self.project.whole_word.clone()),
-                option(".*", self.project.regex.clone()),
+                option("Aa", "Match Case", self.project.match_case.clone()),
+                option("Word", "Match Whole Word", self.project.whole_word.clone()),
+                option(".*", "Use Regular Expression", self.project.regex.clone()),
                 Spacer::new(),
                 Button::new(if busy { "Cancel" } else { "Search" }).header_style().font_size(12.0).padding(5.0)
-                    .text_color(colors.foreground).background_color(Color::TRANSPARENT)
                     .on_click(move || if busy { cancel.cancel() } else { run.search_project() }),
             }.spacing(3.0),
-            TextField::new(self.project.replacement.clone()).selection_color(colors.selection).font_size(13.0).padding(5.0)
-                .background_color(colors.elevated).text_color(colors.foreground).placeholder_color(colors.muted).border_color(colors.border).focused_border_color(colors.accent).material(self.theme.get().input_material())
+            super::controls::text_field(self.project.replacement.clone(), &self.theme.get()).font_size(13.0).padding(5.0)
                 .placeholder("Replace with").frame(f32::INFINITY, 28.0).on_event_capture(move |event| {
                     if matches!(event, Event::Mouse(scarlet_ui::event::MouseEvent::ButtonPressed { .. })) {
                         replacement_focus.focus_query.set(false);
                     }
                     false
                 }),
-            Button::new("Replace All in Files").header_style().font_size(12.0).padding(5.0)
-                .text_color(colors.foreground).background_color(Color::TRANSPARENT).enabled(can_replace)
+            Button::new("Replace All in Files").header_style().font_size(12.0).padding(5.0).enabled(can_replace)
                 .on_click(move || replace.replace_project()).frame(f32::INFINITY, 28.0),
             Text::from_state(self.project.message.clone()).font_size(11.0).color(colors.muted),
             if_view!(self.runtime.lock().unwrap().explorer.root.is_none(),
-                Button::new("Open Folder…").header_style().font_size(13.0).text_color(colors.foreground)
-                    .background_color(Color::TRANSPARENT).on_click(move || open_folder.show_folder()),
+                Button::new("Open Folder…").header_style().font_size(13.0).on_click(move || open_folder.show_folder()),
                 VStack::new(())),
             ListView::new(self.project.rows.clone(), self.project.selected.clone(), 48.0, move |index, row: ResultRow, selected| {
                 let click = rows.clone();
-                let background = if selected == Some(index) { colors.selection } else { Color::TRANSPARENT };
-                vstack! {
+                                super::ui::list_item(vstack! {
                     Text::new(row.location.clone()).font_size(11.0).color(colors.muted),
                     Text::new(row.preview.clone()).font_size(13.0).color(colors.foreground),
                 }.alignment(Alignment::Leading).spacing(3.0).padding(5.0)
-                    .frame(f32::INFINITY,48.0).background(background)
-                    .on_event(move |event| {
-                        if matches!(event, Event::Mouse(scarlet_ui::event::MouseEvent::ButtonPressed { button: scarlet_ui::event::MouseButton::Left, .. })) {
-                            click.activate_project_hit(row.hit);
-                            return true;
-                        }
-                        false
-                    })
-            }).item_key(|row| row.key.clone().into()).frame(f32::INFINITY, f32::INFINITY),
+                    .frame(f32::INFINITY,48.0),
+                    selected == Some(index), true, colors, move || click.activate_project_hit(row.hit))
+            }).item_key(|row| row.key.clone().into())
+                .keyboard_selection(true)
+                .on_activate(move |index| if let Some(row) = activate.project.rows.get().get(index) {
+                    activate.activate_project_hit(row.hit);
+                }).frame(f32::INFINITY, f32::INFINITY),
         }.alignment(Alignment::Leading).spacing(8.0).padding_insets(EdgeInsets::new(12.0, 4.0, 12.0, 12.0))
             .frame(f32::INFINITY, f32::INFINITY)
             .on_event_capture(move |event| {
@@ -1287,14 +1272,14 @@ mod tests {
         .expect("visible real search result");
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonPressed {
             button: MouseButton::Left,
-            x: hit.x as i32,
-            y: hit.y as i32,
+            x: hit.x,
+            y: hit.y,
             click_count: 1,
         }));
         pipeline.handle_event(&Event::Mouse(MouseEvent::ButtonReleased {
             button: MouseButton::Left,
-            x: hit.x as i32,
-            y: hit.y as i32,
+            x: hit.x,
+            y: hit.y,
             click_count: 1,
         }));
         assert_eq!(
@@ -1349,14 +1334,14 @@ mod tests {
         for event in [
             MouseEvent::ButtonPressed {
                 button: MouseButton::Left,
-                x: button.x as i32,
-                y: button.y as i32,
+                x: button.x,
+                y: button.y,
                 click_count: 1,
             },
             MouseEvent::ButtonReleased {
                 button: MouseButton::Left,
-                x: button.x as i32,
-                y: button.y as i32,
+                x: button.x,
+                y: button.y,
                 click_count: 1,
             },
         ] {
